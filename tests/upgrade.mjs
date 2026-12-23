@@ -138,6 +138,12 @@ async function scenario(enabled,revoked){
     await manager.evaluate(id=>chrome.developerPrivate.reload(id,{failQuietly:false}),id);
     await manager.reload();
     await toggle.waitFor();
+    // Chrome can transiently report DISABLED while the same ID is reloading.
+    // Wait only for that transition. A completed but disabled extension must fail.
+    await manager.waitForFunction(async id=>{
+      const item=(await chrome.developerPrivate.getExtensionsInfo()).find(x=>x.id===id);
+      return item && !item.disableReasons.reloading;
+    },id);
     log.afterReload=await details();
     console.log('Reload',log.afterReload[0].state);
     assert.equal(log.afterReload[0].state,'ENABLED');
