@@ -37,11 +37,17 @@ FakeTL задаёт язык и часовой пояс, которые видя
 
 Если доступ пропал при редактировании уже включённого профиля, FakeTL может сохранить изменения для повторного применения после возврата доступа. Включение из выключенного состояния без доступа потребуется повторить вручную. Перед важной навигацией дождитесь подтверждения. Первая загрузка после обновления или запуска Chrome иногда опережает восстановление.
 
+**Обновление с 1.3.0.** Оставьте режим разработчика включённым, замените файлы в той же папке и перезагрузите расширение в `chrome://extensions`. Не удаляйте его, чтобы сохранить ID и профиль. Откройте FakeTL, дождитесь проверки скрипта и сети и перезагрузите вкладки. Сразу после обновления заголовок может уже действовать, пока JavaScript ещё видит исходные значения.
+
+**Зачем добавлено [scripting](https://developer.chrome.com/docs/extensions/reference/api/scripting)**
+
+Если доступ к `userScripts` отозван, FakeTL не может удалить старую регистрацию через этот API. Поэтому фоновый обработчик отдельно регистрирует и снимает локальный файл `permit.js`. Без него новый скрипт профиля не запускает подмену на HTTP(S)-странице. Доступ к сайтам не расширился. Файл запускается в начале загрузки доступных HTTP(S)-страниц и фреймов, включая исключённые сайты. Сам профиль применяет список доменов. Файл не содержит список или настройки и не запрашивает данные у сайта. Это не защита от вмешательства кода самой страницы.
+
 <details>
 <summary>Какие данные меняются, зачем нужны разрешения и где есть ограничения</summary>
 
 - `storage` хранит профиль и язык интерфейса локально. Доступ к HTTP/HTTPS нужен для работы на страницах и во фреймах. `declarativeNetRequestWithHostAccess` меняет сетевой заголовок. Ответ из CacheStorage может не обращаться к сети.
-- [userScripts](https://developer.chrome.com/docs/extensions/reference/api/userScripts) передаёт заранее сохранённый профиль в контекст страницы при `document_start`. [scripting](https://developer.chrome.com/docs/extensions/reference/api/scripting) отдельно разрешает запуск текущей реализации. Старые регистрации без этой проверки требуют завершения миграции. Изменения хранилища и регистраций не атомарны.
+- [userScripts](https://developer.chrome.com/docs/extensions/reference/api/userScripts) передаёт заранее сохранённый профиль в контекст страницы при `document_start`. Старые регистрации без проверки активации требуют завершения миграции. Изменения хранилища и регистраций не атомарны.
 - Меняются `navigator.language(s)`, локаль по умолчанию в поддерживаемых `Intl`, локальные операции `Date` и методы форматирования. Явные локали и зоны имеют приоритет. Сохраняются timestamps и UTC-методы. Для местного времени используйте ISO с `T` без зоны или числовой конструктор. Нестандартные строки разбирает Chrome. Исторические смещения зависят от ICU.
 - Вне покрытия остаются JavaScript рабочих потоков, включая Service Worker, `Temporal`, системные элементы ввода дат, служебные страницы и магазин Chrome. Доступ к непрозрачным и изолированным фреймам ограничен. Синхронное чтение только что созданного пустого фрейма может опередить внедрение.
 - Код страницы может обнаружить или изменить подмену. FakeTL не обеспечивает анонимность. Расширение не загружает удалённый код и не отправляет телеметрию.
@@ -96,11 +102,17 @@ FakeTL changes the language and time zone exposed to regular websites. Use one p
 
 Edits to an already enabled profile may be saved for later application when access returns. If the profile was off, retry enabling it manually once access is back. Wait for confirmation before important navigation. The first load after startup or an update can precede recovery.
 
+**Upgrading from 1.3.0.** Keep Developer mode enabled, replace the files in the same directory and reload the extension at `chrome://extensions`. Keep the extension installed to preserve its ID and settings. Open FakeTL, wait for script and network verification and reload your tabs. Immediately after an update the HTTP header may change before page JavaScript does.
+
+**Why [scripting](https://developer.chrome.com/docs/extensions/reference/api/scripting) was added**
+
+When `userScripts` access is revoked, FakeTL cannot use that API to unregister an old script. The background worker independently registers and removes the local `permit.js` file. Without it the new profile script does not activate overrides on HTTP(S) pages. Site permissions are unchanged. The file runs at document start in accessible HTTP(S) pages and frames, including excluded sites. The profile script applies the domain list. The activation file contains no list or settings and requests no site data. It cannot prevent interference from page code.
+
 <details>
 <summary>What changes, permissions and limits</summary>
 
 - `storage` keeps settings and interface language locally. HTTP/HTTPS access covers pages and frames. `declarativeNetRequestWithHostAccess` sets the network header. CacheStorage responses may never reach the network.
-- [userScripts](https://developer.chrome.com/docs/extensions/reference/api/userScripts) supplies a pre-registered profile in the page world at `document_start`. [scripting](https://developer.chrome.com/docs/extensions/reference/api/scripting) separately controls activation in this implementation. Older registrations without that check need migration. Storage and registration updates are not atomic.
+- [userScripts](https://developer.chrome.com/docs/extensions/reference/api/userScripts) supplies a pre-registered profile in the page world at `document_start`. Older registrations without the activation check need migration. Storage and registration updates are not atomic.
 - FakeTL adjusts `navigator.language(s)`, supported `Intl` defaults, local `Date` operations and locale formatting. Explicit locales and zones take priority. Timestamps and UTC methods are preserved. Use ISO with `T` and no offset or the numeric constructor for local times. Chrome parses nonstandard strings. Historical offsets depend on ICU.
 - Worker JavaScript including Service Workers, `Temporal`, native date inputs, browser pages and the Chrome Web Store are outside scope. Opaque or isolated frames may be inaccessible. A synchronous read of a newly created empty frame can precede injection.
 - Page code can detect or modify the overrides. FakeTL does not guarantee anonymity. The extension loads no remote code and sends no telemetry.

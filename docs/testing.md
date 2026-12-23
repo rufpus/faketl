@@ -33,8 +33,27 @@
 
 Журналы находятся в `dist/diagnostics/`. При сбое браузерного сценария там могут быть стек и снимки страниц. При ошибке CI загружает доступную диагностику на 7 дней. Смотрите также журнал шага, особенно при сбое загрузки Chrome. При повторном запуске скопируйте нужные логи заранее.
 
+### Обновление установленного расширения
+
+В дополнение к сценарию со специально подготовленным хранилищем обязательное задание `win145` выполняет [проверку обновления](../tests/upgrade.mjs). Она загружает [ZIP выпуска 1.3.0](https://github.com/rufpus/faketl/releases/tag/v1.3.0) из локального кэша либо с GitHub. Проверяются опубликованный SHA-256 старого файла и байты кандидата из Git. Каждый из четырёх вариантов получает новый профиль Chrome for Testing с включённым режимом разработчика.
+
+1. Установить распакованную 1.3.0, выбрать Токио, французский и исключить `localhost`. Проверить профиль на `127.0.0.1` и исходные значения на `localhost` через HTTP и первый скрипт страницы.
+2. Оставить или отозвать доступ к пользовательским скриптам. Для каждого варианта проверить сохранённое включение и выключение. Поверх файлов расширения распаковать кандидат и вызвать перезагрузку через страницу расширений Chrome. Профиль и путь сохраняются, прямой записи в хранилище нет.
+3. Сверить ID, разрешения, профиль, код пользовательского скрипта, регистрацию активации, DNR и обе страницы. Вернуть отозванный доступ и открыть FakeTL. Перезапустить Chrome с тем же профилем без повторной передачи пути расширения. Повторить проверки. Итог — ровно по одной регистрации каждого типа и одно правило для включённого профиля, ноль для выключенного.
+
+В Chrome for Testing 145 и 159 на Windows 11 все четыре варианта прошли. После обновления разрешение `scripting` было доступно без дополнительного подтверждения в этом сценарии. При выключенном режиме разработчика Chrome 159 в отдельной пробе отключил расширение при перезагрузке с причиной `unsupportedDeveloperExtension`. Сервис обновлений магазина и запросы управляемых браузеров этим способом не проверяются. Обе версии manifest имеют номер 1.3.0. Смена пакета подтверждается фактическими разрешениями и кодом.
+
+**Переходное состояние.** У активного профиля первая навигация до сверки иногда получает старое правило DNR раньше регистрации JavaScript. При отозванном доступе скрипты нельзя перечислить. До его возврата заголовок включённого профиля может оставаться изменённым. При сохранённом выключении проверяются исходные значения уже на первой навигации. После возврата доступа откройте FakeTL и перезагрузите страницы.
+
+Для повторения после сборки в PowerShell укажите `CHROME_PATH` и путь к старому ZIP. Для оконного режима задайте `$env:HEADED='1'`. JSON с SHA, ID, проверками и первыми навигациями сохраняется в `dist/upgrade/`.
+
+```powershell
+$sha = git rev-parse HEAD
+node tests/upgrade.mjs dist/1.3.0/FakeTL-1.3.0.zip "dist/FakeTL-1.3.0-$sha.zip"
+```
+
 <details>
-<summary>Ручная проверка обновления с прежнего пакета</summary>
+<summary>Как дополнительно проверить обновление вручную</summary>
 
 Автоматический сценарий воспроизводит старое состояние в реальных API. Обновление установленного старого пакета на месте проверяется отдельно. Используйте только новый профиль Chrome без синхронизации.
 
@@ -79,8 +98,16 @@ The [main ruleset](https://github.com/rufpus/faketl/rules/30364304) requires an 
 
 Check step logs and `dist/diagnostics/` for logs, errors and available screenshots. CI retains available failure artifacts for 7 days. Copy local diagnostics before rerunning.
 
+### Installed package upgrade
+
+In addition to seeded storage, the mandatory `win145` job runs the [upgrade test](../tests/upgrade.mjs). It verifies the published [1.3.0 ZIP](https://github.com/rufpus/faketl/releases/tag/v1.3.0) digest and the candidate against Git. Four disposable Chrome profiles with Developer mode enabled cover on and off with access retained or revoked. The test installs the extracted release, saves French and Tokyo with localhost excluded, replaces files in place, reloads the same extension through Chrome’s manager and checks both localhost and 127.0.0.1. It restores revoked access and restarts the browser without the load flag. It checks ID, stored profile, script source, activation registration, DNR, first inline script and real HTTP header. Expect one of each registration and rule when active and zero when off after reconciliation.
+
+Chrome for Testing 145 and 159 on Windows 11 completed all four cases without requiring a separate confirmation for `scripting`. A separate Chrome 159 probe without Developer mode disabled the unpacked extension on reload with `unsupportedDeveloperExtension`. Both manifests still say 1.3.0. This tests actual unpacked replacement, not a Store version upgrade or managed-browser prompts.
+
+While enabled, the first navigation may receive the changed header before the script is restored. While access is revoked the scripts cannot be listed and the network rule may remain active. When saved off, native values are required even on first navigation. Open FakeTL after restoring permission and reload tabs. The PowerShell command above uses `CHROME_PATH`, with optional `HEADED=1`. Evidence goes to `dist/upgrade/`.
+
 <details>
-<summary>Manual upgrade from a previous package</summary>
+<summary>Additional manual upgrade check</summary>
 
 The automated profile fixture seeds old state using real APIs. To test an actual unpacked upgrade separately, use a fresh unsynced Chrome profile.
 

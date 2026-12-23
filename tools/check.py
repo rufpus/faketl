@@ -94,6 +94,22 @@ def browser(build, installed):
                             ("PASS revoked",1), ("Chrome " + version,1)]:
         if output.count(marker) < minimum:
             raise RuntimeError("Missing evidence: " + marker)
+    if build == "win145":
+        # Keep the real package upgrade independent of the seeded storage fixture.
+        previous = DIST / "1.3.0" / "FakeTL-1.3.0.zip"
+        previous.parent.mkdir(exist_ok=True)
+        if not previous.exists():
+            subprocess.run(["curl.exe", "-fsSL", "--retry", "3", "--max-time", "90",
+                            "-o", str(previous), "https://github.com/rufpus/faketl/releases/"
+                            "download/v1.3.0/FakeTL-1.3.0.zip"], check=True)
+        # upgrade.mjs verifies the pinned release digest before extraction.
+        logged("upgrade.log", ["node", "tests/upgrade.mjs", str(previous),
+                               str(DIST / f"FakeTL-{ver}-{sha}.zip")])
+        report = json.loads((DIST / "upgrade" / f"{sha}-{version}-headless.json").read_bytes())
+        if (not report.get("passed") or report["sha"] != sha or
+                {(row["enabled"], row["revoked"]) for row in report["cases"]} !=
+                {(a, b) for a in (True, False) for b in (True, False)}):
+            raise RuntimeError("Incomplete upgrade checks")
 
 
 if __name__ == "__main__":
