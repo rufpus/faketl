@@ -1,2 +1,8 @@
 *.zip
 releases/
+dist/
+node_modules/
+__pycache__/
+*.pyc
+test-results/
+coverage/

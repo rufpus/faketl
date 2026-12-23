@@ -1,0 +1,16 @@
+{
+  "name": "faketl",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "benchmark": "node tools/benchmark.mjs",
+    "chrome": "node tests/chrome.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.62.1"
+  }
+}
