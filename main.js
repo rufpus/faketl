@@ -222,8 +222,9 @@
       return result;
     }
     for (const name of ['valueOf', 'toString']) {
-      if (typeof value[name] === 'function') {
-        const result = apply(value[name], value, []);
+      const fn = value[name];
+      if (typeof fn === 'function') {
+        const result = apply(fn, value, []);
         if (Object(result) !== result) return result;
       }
     }
