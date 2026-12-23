@@ -32,6 +32,20 @@
   // The allow/exception list stays inside this synchronous function invocation.
   config = Object.freeze({enabled: true, timeZone: config.timeZone, languages: Object.freeze([...config.languages]), siteHost});
 
+  if (injectedConfig) {
+    const permit = Symbol.for('faketl/permit/v1');
+    if (globalThis[permit] !== true) {
+      Object.defineProperty(globalThis, permit, {value: install, configurable: true});
+      document.addEventListener('readystatechange', () => {
+        if (globalThis[permit] === install) delete globalThis[permit];
+      }, {once: true});
+      return;
+    }
+    delete globalThis[permit];
+  }
+  install();
+  function install() {
+  if (globalThis[installed]) return;
   const NativeDate = Date;
   const NativeDTF = Intl.DateTimeFormat;
   const nativeCanonical = Intl.getCanonicalLocales;
@@ -167,6 +181,7 @@
       construct(target, args, newTarget) { return construct(target, argumentsFor(args), newTarget); }
     });
     Object.defineProperty(Intl, name, {...Object.getOwnPropertyDescriptor(Intl, name), value: Wrapped});
+
   }
 
   for (const [local, index] of Object.entries({
@@ -321,4 +336,5 @@
   }
   Object.defineProperty(globalThis, key, {value: config, configurable: false, writable: false});
   Object.defineProperty(globalThis, installed, {value: true, configurable: false, writable: false});
+  }
 })(/*FAKETL_CONFIG*/ undefined);
