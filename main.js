@@ -150,7 +150,8 @@
   replaceMethod(dp, 'getYear', method(date => localFields(time(date))[0] - 1900));
   replaceMethod(dp, 'getTimezoneOffset', method(date => {
     const t = time(date);
-    return (t - wallAt(t)) / 60000;
+    const minutes = Math.trunc(-offsetAt(t) / 60000);
+    return minutes === 0 ? 0 : minutes; // V8 returns integer minutes and positive zero.
   }));
 
   const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
