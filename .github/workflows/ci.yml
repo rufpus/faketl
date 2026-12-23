@@ -1,0 +1,34 @@
+name: FakeTL CI
+on: [push, pull_request, merge_group]
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Tests and unpacked Chrome candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: python -m unittest discover -s tests -p 'test_*.py'
+      - name: Build and verify the checked-out commit
+        run: |
+          python tools/package.py HEAD
+          python tools/package.py HEAD --verify
+          python -m zipfile -e dist/FakeTL-*.zip dist/unpacked
+      - name: Run the unpacked extension in Chrome for Testing
+        env:
+          CHROME_VERSION: '159.0.8154.112'
+        run: |
+          curl -fsSL --retry 3 "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/linux64/chrome-linux64.zip" -o "$RUNNER_TEMP/chrome.zip"
+          unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
+          CHROME_PATH="$RUNNER_TEMP/chrome-linux64/chrome" npm run chrome -- dist/unpacked
