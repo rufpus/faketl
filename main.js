@@ -45,63 +45,89 @@
   const call = (name, date, args = []) => apply(native[name], date, args);
   const time = date => call('getTime', date);
   const pad = (n, width = 2) => String(n).padStart(width, '0');
-  const partsFormatter = new NativeDTF('en-US-u-ca-gregory-nu-latn', {
-    timeZone: config.timeZone, era: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  const offsetFormatter = new NativeDTF('en-US-u-nu-latn', {
+    timeZone: config.timeZone, hour: 'numeric', timeZoneName: 'longOffset'
   });
   const zoneNameFormatter = new NativeDTF('en-US', {timeZone: config.timeZone, timeZoneName: 'long'});
   const formatParts = NativeDTF.prototype.formatToParts;
-  // A bounded cache makes repeated getters inexpensive without caching a single
-  // offset for a regional zone. Each entry represents one specific instant.
-  const cache = new Map();
+  const limit = 8640000000000000;
+  const hour = 3600000;
+  const dayMs = 86400000;
+  const isUTC = config.timeZone === 'UTC';
+  const {floor, trunc, abs, min, max} = Math;
+  const finite = Number.isFinite;
+  const offsets = new Map();
+  function readOffset(t) {
+    const zone = apply(formatParts, offsetFormatter, [t]).find(p => p.type === 'timeZoneName').value;
+    if (zone === 'GMT' || zone === 'UTC') return 0;
+    const parts = /([+-])(\d\d):(\d\d)(?::(\d\d))?$/.exec(zone);
+    if (!parts) throw new RangeError('Unexpected ICU offset: ' + zone);
+    return (parts[1] === '-' ? -1 : 1) * (parts[2] * 3600 + parts[3] * 60 + +(parts[4] || 0)) * 1000;
+  }
+  function offsetAt(t) {
+    if (!finite(t)) return NaN;
+    if (isUTC) return 0;
+    const start = floor(t / hour) * hour;
+    let entry = offsets.get(start);
+    if (!entry) {
+      // IANA transitions are separated by more than one hour. Locate a change
+      // inside a UTC hour to the second, including historical sub-minute offsets.
+      let lo = start, hi = min(start + hour - 1000, limit);
+      const before = readOffset(lo), after = hi === lo ? before : readOffset(hi);
+      if (before !== after) {
+        while (hi - lo > 1000) {
+          const mid = lo + floor((hi - lo) / 2000) * 1000;
+          if (readOffset(mid) === before) lo = mid;
+          else hi = mid;
+        }
+      }
+      entry = {before, after, boundary: hi};
+      if (offsets.size >= 256) offsets.delete(offsets.keys().next().value);
+      offsets.set(start, entry);
+    }
+    return t < entry.boundary ? entry.before : entry.after;
+  }
   function civilDays(year, month, day) {
     year -= month <= 2 ? 1 : 0;
-    const era = Math.floor(year / 400);
+    const era = floor(year / 400);
     const y = year - era * 400;
-    const doy = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
-    return era * 146097 + y * 365 + Math.floor(y / 4) - Math.floor(y / 100) + doy - 719468;
+    const doy = floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
+    return era * 146097 + y * 365 + floor(y / 4) - floor(y / 100) + doy - 719468;
   }
   function makeWall(fields) {
-    if (fields.some(v => !Number.isFinite(v))) return NaN;
-    let [year, month, day, hour, minute, second, ms] = fields.map(Math.trunc);
-    year += Math.floor(month / 12);
+    let year = trunc(fields[0]), month = trunc(fields[1]);
+    year += floor(month / 12);
     month = ((month % 12) + 12) % 12;
-    return (civilDays(year, month + 1, 1) + day - 1) * 86400000 + hour * 3600000 + minute * 60000 + second * 1000 + ms;
+    return (civilDays(year, month + 1, 1) + trunc(fields[2]) - 1) * dayMs +
+      trunc(fields[3]) * hour + trunc(fields[4]) * 60000 + trunc(fields[5]) * 1000 + trunc(fields[6]);
   }
+  let lastTime, lastFields;
   function localFields(t) {
-    if (!Number.isFinite(t)) return Array(8).fill(NaN);
-    if (cache.has(t)) return cache.get(t);
-    const p = {};
-    for (const part of apply(formatParts, partsFormatter, [new NativeDate(t)])) p[part.type] = part.value;
-    const year = p.era === 'BC' ? 1 - Number(p.year) : Number(p.year);
-    const value = [year, Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second), call('getUTCMilliseconds', new NativeDate(t))];
-    value.push(((Math.floor(makeWall(value) / 86400000) + 4) % 7 + 7) % 7);
-    if (cache.size >= 256) cache.clear();
-    cache.set(t, value);
+    if (t === lastTime) return lastFields;
+    if (!finite(t)) return Array(8).fill(NaN);
+    const wall = t + offsetAt(t);
+    // UTC getters perform Gregorian decomposition. Shift by a 400-year
+    // cycle at TimeClip boundaries where the local wall clock exceeds Date.
+    const shift = wall > limit ? 1 : wall < -limit ? -1 : 0;
+    const d = new NativeDate(wall - shift * 146097 * dayMs);
+    const value = [call('getUTCFullYear', d) + shift * 400, call('getUTCMonth', d), call('getUTCDate', d),
+      call('getUTCHours', d), call('getUTCMinutes', d), call('getUTCSeconds', d),
+      call('getUTCMilliseconds', d), call('getUTCDay', d)];
+    lastTime = t;
+    lastFields = value;
     return value;
   }
-  function wallAt(t) { return makeWall(localFields(t).slice(0, 7)); }
-  const offsetAt = t => wallAt(t) - t;
   function fromWall(w) {
-    if (!Number.isFinite(w) || Math.abs(w) > 8640000000000000 + 172800000) return NaN;
-    const bounded = t => Math.max(-8640000000000000, Math.min(8640000000000000, t));
-    // ECMAScript Date's compatible disambiguation: earlier instant in overlaps,
-    // advance by the size of a gap for nonexistent local times.
-    const offsets = new Set();
-    for (const days of [-2, -1, 0, 1, 2]) {
-      offsets.add(offsetAt(bounded(w + days * 86400000)));
-    }
-    for (let guess = w, i = 0; i < 4; i++) {
-      const o = offsetAt(bounded(guess));
-      offsets.add(o);
-      guess = w - o;
-      if (!Number.isFinite(guess) || Math.abs(guess) > 8640000000000000) break;
-    }
-    const candidates = [...offsets].map(o => w - o).filter(t => Number.isFinite(t) && Math.abs(t) <= 8640000000000000);
-    const exact = candidates.filter(t => wallAt(t) === w);
-    if (exact.length) return Math.min(...exact);
-    const after = candidates.map(t => ({t, delta: wallAt(t) - w})).filter(x => x.delta > 0).sort((a, b) => a.delta - b.delta || a.t - b.t);
-    return after.length ? after[0].t : NaN;
+    if (!finite(w) || abs(w) > limit + dayMs) return NaN;
+    if (isUTC) return w;
+    // Bracket the possible UTC instants. The pre-transition offset yields
+    // the earlier occurrence in an overlap and advances across a gap.
+    const before = offsetAt(max(-limit, w - dayMs));
+    const after = offsetAt(min(limit, w + dayMs));
+    const first = w - before;
+    if (before === after || (abs(first) <= limit && offsetAt(first) === before)) return first;
+    const second = w - after;
+    return abs(second) <= limit && offsetAt(second) === after ? second : first;
   }
   function defaultLocales(locales) {
     if (locales === undefined) return config.languages;
@@ -144,13 +170,19 @@
   }
 
   for (const [local, index] of Object.entries({
-    getFullYear: 0, getMonth: 1, getDate: 2, getDay: 7,
-    getHours: 3, getMinutes: 4, getSeconds: 5, getMilliseconds: 6
+    getFullYear: 0, getMonth: 1, getDate: 2, getDay: 7
   })) replaceMethod(dp, local, method(date => localFields(time(date))[index]));
+  for (const [name, unit, range] of [['getHours', hour, 24], ['getMinutes', 60000, 60], ['getSeconds', 1000, 60]]) {
+    replaceMethod(dp, name, method(date => {
+      const t = time(date);
+      return (floor((t + offsetAt(t)) / unit) % range + range) % range;
+    }));
+  }
+  replaceMethod(dp, 'getMilliseconds', method(date => call('getUTCMilliseconds', date)));
   replaceMethod(dp, 'getYear', method(date => localFields(time(date))[0] - 1900));
   replaceMethod(dp, 'getTimezoneOffset', method(date => {
     const t = time(date);
-    const minutes = Math.trunc(-offsetAt(t) / 60000);
+    const minutes = trunc(-offsetAt(t) / 60000);
     return minutes === 0 ? 0 : minutes; // V8 returns integer minutes and positive zero.
   }));
 
@@ -234,16 +266,20 @@
   const WrappedDate = new Proxy(NativeDate, {
     apply() { const t = apply(now, NativeDate, []); return `${dateString(t)} ${timeString(t)}`; },
     construct(target, args, newTarget) {
+      if (newTarget === WrappedDate) newTarget = target;
       if (args.length === 0) return construct(target, args, newTarget);
       if (args.length > 1) {
         const fields = [NaN, NaN, 1, 0, 0, 0, 0];
-        for (let i = 0; i < Math.min(args.length, 7); i++) fields[i] = +args[i];
-        if (Number.isFinite(fields[0]) && Math.trunc(fields[0]) >= 0 && Math.trunc(fields[0]) <= 99) fields[0] = Math.trunc(fields[0]) + 1900;
+        for (let i = 0; i < min(args.length, 7); i++) fields[i] = +args[i];
+        const year = trunc(fields[0]);
+        if (year >= 0 && year <= 99) fields[0] = year + 1900;
         const w = makeWall(fields);
         return construct(target, [fromWall(w)], newTarget);
       }
-      let value;
-      try { value = time(args[0]); } catch { value = primitive(args[0]); }
+      let value = args[0];
+      if (value !== null && (typeof value === 'object' || typeof value === 'function')) {
+        try { value = time(value); } catch { value = primitive(value); }
+      }
       const t = typeof value === 'string' ? parseString(value) : +value;
       return construct(target, [t], newTarget);
     }

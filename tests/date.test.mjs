@@ -112,3 +112,19 @@ test('local cache preserves both sides of non-hour transitions and date bounds',
       d.getHours(),d.getMinutes(),d.getSeconds(),d.getMilliseconds(),d.getTimezoneOffset()]});
   })()`);
 });
+
+test('deterministic Intl call budget for hot and cold Date paths', () => {
+  const run = realm({timeZone:'America/New_York'}, {}, undefined, true);
+  const count = (expr,n=20000) => run(`calls=0; for(let i=0;i<${n};i++) { ${expr}; } calls`);
+  assert.equal(count('new Date(i-10000).getMilliseconds()'),0);
+  assert.ok(count('new Date(2026,0,1,0,0,i).getHours()') <= 36);
+  assert.ok(count('new Date(0).getFullYear()') <= 2);
+  assert.ok(count('new Date(0).setMinutes(i%60)') <= 4);
+  assert.ok(count('new Date(2026,2,8,1,i%180).getHours()') <= 24);
+  assert.ok(count('new Date(1800000000000+i*86400000).getHours()',512) <= 1024);
+  assert.equal(count('new Date(1800000000000+511*86400000).getHours()',1),0);
+  // Inserting the 257th hour must not discard the most recent 255 entries.
+  assert.equal(count('new Date(1800000000000+(510-i)*86400000).getHours()',250),0);
+  const utc = realm({timeZone:'UTC'}, {}, undefined, true);
+  assert.equal(utc('new Date(2026,0,1).setHours(3); calls'),0);
+});
