@@ -7,6 +7,7 @@ let uiLanguage = 'ru';
 let activeSettings = null;
 let messageState = null;
 let applicationError = null;
+let applied = null;
 let selectedTab = 'profile';
 let currentSite = '';
 const t = (key, values) => translate(uiLanguage, key, values);
@@ -36,14 +37,25 @@ function renderSites() {
 }
 function renderEnabled() { $('enabled-state').textContent = t($('enabled').checked ? 'on' : 'off'); }
 function renderMessage() {
-  $('message').textContent = !messageState ? '' : messageState.error
+  $('message').textContent = !messageState ? '' : messageState.application ? applicationMessage() : messageState.error
     ? localizedError(messageState.error, uiLanguage) : t(messageState.key, messageState.values);
   $('message').className = messageState?.kind || '';
 }
 function message(key, kind = '', values) { messageState = {key, kind, values}; renderMessage(); }
 function errorMessage(error) { messageState = {error, kind: 'error'}; renderMessage(); }
+function applicationMessage() {
+  if (!applied) return localizedError(applicationError, uiLanguage);
+  const {script, network} = applied;
+  const status = t('appliedState', {
+    script: t('state_' + script),
+    network: t((['on', 'off'].includes(network) ? 'network_' : 'state_') + network)
+  });
+  const retry = applicationError.code === 'partialDisable' && script !== 'off';
+  return [status, retry && t('retryCleanup'), localizedError(applicationError, uiLanguage)].filter(Boolean).join(' ');
+}
 function renderActive() {
-  if (applicationError) $('active').textContent = t('unconfirmed') + ' ' + localizedError(applicationError, uiLanguage);
+  $('active').className = applicationError ? 'error' : '';
+  if (applicationError) $('active').textContent = applicationMessage();
   else if (!activeSettings) $('active').textContent = t('checking');
   else if (!activeSettings.enabled) $('active').textContent = t('disabled');
   else {
@@ -81,7 +93,9 @@ function fill(settings) {
   $('site-list').value = (settings.sites || []).join('\n');
   renderZones(); renderSites(); renderEnabled();
 }
-function dirty() { if (!applicationError) message('unsaved'); }
+function dirty() {
+  if (!applicationError) message('unsaved');
+}
 for (const flag of flags) flag.addEventListener('click', async () => {
   const next = flag.dataset.uiLanguage;
   if (next === uiLanguage) return;
@@ -112,26 +126,54 @@ async function activeSite() {
 $('add-site').addEventListener('click', async () => {
   try {
     currentSite = await activeSite();
-    if (!currentSite) throw new Error(t('noCurrentSite'));
+    if (!currentSite) return message('noCurrentSite', 'error');
     $('site-list').value = normalizeSites([...draftSites(), currentSite]).join('\n');
     renderSites(); dirty();
   } catch (e) { errorMessage(e); }
 });
-$('settings-form').addEventListener('submit', async event => {
-  event.preventDefault(); $('save').disabled = true; message('applying');
+async function request(payload) {
+  let result;
   try {
-    const languages = [$('primary-language').value, ...$('other-languages').value.split(/[,\n]+/).map(x => x.trim()).filter(Boolean)];
-    const settings = normalizeSettings({enabled: $('enabled').checked, timeZone: selectedZone, languages, siteMode: draftSiteMode(), sites: draftSites()});
-    const result = await chrome.runtime.sendMessage({type: 'save', settings});
-    if (!result?.ok) throw new Error(result?.error || t('noResponse'));
-    fill(result.settings); activeSettings = result.settings; applicationError = null; renderActive(); renderSites(); message('saved', 'success');
-  } catch (e) { applicationError = e; renderActive(); errorMessage(e); }
+    result = await chrome.runtime.sendMessage(payload);
+  } catch (e) { result = {error: {code: 'noResponse', detail: e.message}}; }
+  if (result?.settings) activeSettings = result.settings;
+  applied = result?.applied;
+  applicationError = result?.ok ? null : result?.error || {code: 'noResponse'};
+  renderActive(); renderSites();
+  if (applicationError) {
+    messageState = {application: true, kind: 'error'};
+    renderMessage();
+  }
+  return result;
+}
+$('settings-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if ($('save').disabled) return;
+  const enabled = $('enabled').checked;
+  const languages = [$('primary-language').value, ...$('other-languages').value.split(/[,\n]+/).map(x => x.trim()).filter(Boolean)];
+  let settings, invalidDraft = false;
+  try {
+    settings = normalizeSettings({enabled, timeZone: selectedZone, languages, siteMode: draftSiteMode(), sites: draftSites()});
+  } catch (e) {
+    if (enabled) return errorMessage(e);
+    // An invalid draft must never block deactivation or replace a valid profile.
+    settings = {...(activeSettings || DEFAULT_SETTINGS), enabled: false};
+    invalidDraft = true;
+  }
+  $('save').disabled = true; message('applying');
+  try {
+    const result = await request({type: 'save', settings});
+    if (!result?.ok) return;
+    if (invalidDraft) return message('draftKept');
+    fill(result.settings);
+    message('saved', 'success');
+  }
   finally { $('save').disabled = false; }
 });
 $('reload').addEventListener('click', async () => {
   try {
     const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-    if (!tab?.id) throw new Error(t('noTab'));
+    if (!tab?.id) return message('noTab', 'error');
     await chrome.tabs.reload(tab.id); window.close();
   } catch (e) { errorMessage(e); }
 });
@@ -141,10 +183,8 @@ try { const stored = await chrome.storage.local.get('uiLanguage'); uiLanguage = 
 catch (e) { errorMessage(e); }
 renderInterface(); flags.forEach(button => { button.disabled = false; });
 try {
-  const status = await chrome.runtime.sendMessage({type: 'status'});
+  const status = await request({type: 'status'});
   if (status?.settings) fill(status.settings);
-  if (!status?.ok) throw new Error(status?.error || t('noResponse'));
-  activeSettings = status.settings; renderActive();
-} catch (e) { applicationError = e; renderActive(); errorMessage(e); }
+}
 finally { $('save').disabled = false; }
 try { currentSite = await activeSite(); renderSites(); } catch { /* Manual site entry remains available. */ }

@@ -6,131 +6,176 @@ const serial = task => {
   queue = result.catch(() => {});
   return result;
 };
-const errorText = e => e?.message || String(e);
+const failure = (code, e) => e?.code && typeof e.code === 'string'
+  ? {code: e.code, detail: e.detail} : {code, detail: e?.message || String(e)};
+
 let sourcePromise;
 function packagedSource() {
   if (!sourcePromise) sourcePromise = fetch(chrome.runtime.getURL('main.js')).then(response => {
-    if (!response.ok) throw new Error('Не удалось прочитать main.js из пакета расширения.');
+    if (!response.ok) throw new Error(String(response.status));
     return response.text();
-  }).catch(error => { sourcePromise = undefined; throw error; });
+  }).catch(error => { sourcePromise = undefined; throw failure('readSource', error); });
   return sourcePromise;
 }
 
-async function userScripts() {
-  try {
-    return await chrome.userScripts.getScripts({ids: [SCRIPT_ID]});
-  } catch {
-    throw new Error('Нет доступа к userScripts. В chrome://extensions откройте «Подробнее» и включите «Разрешить пользовательские скрипты», затем снова сохраните настройки.');
-  }
+const scriptFilter = {ids: [SCRIPT_ID]};
+const getScripts = () => chrome.userScripts.getScripts(scriptFilter);
+const getRules = async () => (await chrome.declarativeNetRequest.getDynamicRules()).filter(x => x.id === RULE_ID);
+const writeRules = addRules => chrome.declarativeNetRequest.updateDynamicRules({removeRuleIds: [RULE_ID], addRules});
+async function writeScripts(scripts, current) {
+  if (!scripts.length) return chrome.userScripts.unregister(scriptFilter);
+  if (current.length) return chrome.userScripts.update(scripts);
+  return chrome.userScripts.register(scripts);
 }
 
-async function writeScript(settings) {
-  const existing = await userScripts();
-  if (!settings.enabled) {
-    if (existing.length) await chrome.userScripts.unregister({ids: [SCRIPT_ID]});
-  } else {
-    const next = makeScript(settings, await packagedSource());
-    if (existing.length) await chrome.userScripts.update([next]);
-    else await chrome.userScripts.register([next]);
-  }
+const sameList = (a = [], b = []) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+function matchesScript(script, expected) {
+  return script.world === 'MAIN' && script.runAt === 'document_start' && script.allFrames === true &&
+    sameList(script.matches, expected.matches) && !script.excludeMatches?.length &&
+    !script.includeGlobs?.length && !script.excludeGlobs?.length &&
+    JSON.stringify(script.js) === JSON.stringify(expected.js);
+}
+function matchesRule(rule, expected) {
+  const headers = rule.action.requestHeaders;
+  return rule.action.type === 'modifyHeaders' && headers?.length === 1 &&
+    headers[0].header.toLowerCase() === 'accept-language' && headers[0].operation === 'set' &&
+    headers[0].value === expected.action.requestHeaders[0].value &&
+    rule.condition.regexFilter === expected.condition.regexFilter &&
+    ['resourceTypes', 'topDomains', 'excludedTopDomains'].every(key => sameList(rule.condition[key], expected.condition[key]));
 }
 
+// A successful write alone is insufficient. Read both registrations even if one
+// API is unavailable. "off" and "unknown" must never be treated as equivalent.
 async function inspect(settings) {
-  const scripts = await userScripts();
-  const rules = (await chrome.declarativeNetRequest.getDynamicRules()).filter(x => x.id === RULE_ID);
-  const expected = settings.enabled ? makeScript(settings, await packagedSource()) : null;
-  const scriptOK = expected ? scripts.length === 1 &&
-    scripts[0].world === 'MAIN' && scripts[0].runAt === 'document_start' && scripts[0].allFrames === true &&
-    JSON.stringify(scripts[0].matches) === JSON.stringify(expected.matches) &&
-    JSON.stringify(scripts[0].js) === JSON.stringify(expected.js) : scripts.length === 0;
-  const expectedRules = makeRules(settings);
-  const ruleOK = expectedRules.length ? rules.length === 1 && rules[0].action.type === 'modifyHeaders' &&
-    rules[0].action.requestHeaders?.[0]?.value === makeRules(settings)[0].action.requestHeaders[0].value &&
-    rules[0].action.requestHeaders?.[0]?.operation === 'set' && rules[0].condition.regexFilter === '^https?://' &&
-    JSON.stringify([...(rules[0].condition.resourceTypes || [])].sort()) === JSON.stringify([...expectedRules[0].condition.resourceTypes].sort()) &&
-    ['topDomains', 'excludedTopDomains'].every(key => JSON.stringify([...(rules[0].condition[key] || [])].sort()) === JSON.stringify([...(expectedRules[0].condition[key] || [])].sort())) : rules.length === 0;
-  if (!scriptOK || !ruleOK) throw new Error('Сохранённые настройки и активные правила не совпадают. Нажмите «Сохранить».');
-}
-
-async function apply(input) {
-  const next = normalizeSettings(input);
-  const previousScripts = await userScripts();
-  const previousRules = (await chrome.declarativeNetRequest.getDynamicRules()).filter(x => x.id === RULE_ID);
-  const previousStorage = await chrome.storage.local.get(['settings', 'applyError', 'pending']);
-  // Durable intent: an interrupted transaction is completed on the next worker start.
-  await chrome.storage.local.set({pending: next});
-  try {
-    await writeScript(next);
-    await chrome.declarativeNetRequest.updateDynamicRules({removeRuleIds: [RULE_ID], addRules: makeRules(next)});
-    await inspect(next);
-    await chrome.storage.local.set({settings: next, applyError: null});
-    await chrome.storage.local.remove('pending');
-    await chrome.action.setBadgeText({text: ''});
-    return next;
-  } catch (error) {
-    const failures = [];
+  const applied = {script: 'unknown', network: 'unknown'};
+  const errors = [];
+  async function check(key, read, expected, matches, code) {
     try {
-      const current = await userScripts();
-      if (previousScripts.length) {
-        if (current.length) await chrome.userScripts.update(previousScripts);
-        else await chrome.userScripts.register(previousScripts);
-      } else if (current.length) await chrome.userScripts.unregister({ids: [SCRIPT_ID]});
-    } catch (e) { failures.push(errorText(e)); }
-    try {
-      await chrome.declarativeNetRequest.updateDynamicRules({removeRuleIds: [RULE_ID], addRules: previousRules});
-    } catch (e) { failures.push(errorText(e)); }
-    const message = errorText(error) + (failures.length ? ` Откат неполный: ${failures.join('; ')}` : ' Предыдущая конфигурация восстановлена.');
-    try {
-      if (previousStorage.settings) await chrome.storage.local.set({settings: previousStorage.settings});
-      else await chrome.storage.local.remove('settings');
-      await chrome.storage.local.set({applyError: message});
-      if (!failures.length) await chrome.storage.local.remove('pending');
-      await chrome.action.setBadgeText({text: '!'});
-      await chrome.action.setBadgeBackgroundColor({color: '#b42318'});
-    } catch { /* The caller still receives the original failure. */ }
-    throw new Error(message);
+      const records = await read();
+      const target = await expected();
+      if (!records.length) applied[key] = 'off';
+      else if (!target || (records.length === 1 && matches(records[0], target))) applied[key] = 'on';
+      else applied[key] = 'mismatch';
+      if (applied[key] !== (target ? 'on' : 'off')) errors.push({code: 'mismatch'});
+    } catch (e) { errors.push(failure(code, e)); }
   }
+  await Promise.all([
+    check('script', getScripts, async () => settings.enabled && makeScript(settings, await packagedSource()), matchesScript, 'userScripts'),
+    check('network', getRules, () => makeRules(settings)[0], matchesRule, 'network')
+  ]);
+  return {applied, errors};
 }
 
-async function initialize() {
-  const saved = await chrome.storage.local.get(['settings', 'pending']);
-  const desired = saved.pending || saved.settings || DEFAULT_SETTINGS;
-  if (!saved.settings) await chrome.storage.local.set({settings: normalizeSettings(desired)});
+function result(settings, observed, code, errors = []) {
+  const causes = [...errors, ...observed.errors].filter((e, i, all) =>
+    all.findIndex(x => x.code === e.code && x.detail === e.detail) === i);
+  const response = {settings, applied: observed.applied, ok: causes.length === 0};
+  if (!response.ok) response.error = {code, causes};
+  return response;
+}
+
+// One storage write supersedes any pending transaction left by version 1.2.1.
+const persist = settings => chrome.storage.local.set({settings, pending: null, applyError: null});
+let unsavedOff;
+async function disable(settings, save) {
+  const errors = [];
+  // Never restore a live rule on failure. If persistence fails keep retrying
+  // in this worker, without claiming the preference will survive a restart.
+  unsavedOff = settings;
+  async function attempt(code, task) {
+    try { await task(); } catch (e) { errors.push(failure(code, e)); }
+  }
+  await Promise.all([
+    attempt('storage', async () => {
+      if (save) await persist(settings);
+      unsavedOff = undefined;
+    }),
+    attempt('network', () => writeRules([])),
+    attempt('userScripts', async () => {
+      // Missing IDs can cause unregister() to reject on repeated deactivation.
+      // Still try removal if only the lookup failed.
+      let scripts;
+      try { scripts = await getScripts(); } catch { /* verify again below */ }
+      if (!scripts || scripts.length) await writeScripts([]);
+    })
+  ]);
+  return result(settings, await inspect(settings), 'partialDisable', errors);
+}
+
+async function enable(settings, previous, save) {
+  const errors = [];
+  let scripts, rules, scriptChanged = false, ruleChanged = false;
+  let stage = 'userScripts';
   try {
-    if (!saved.pending && saved.settings) {
-      await inspect(normalizeSettings(desired));
-      return;
+    scripts = await getScripts();
+    const target = makeScript(settings, await packagedSource());
+    stage = 'network';
+    rules = await getRules();
+    stage = 'userScripts';
+    await writeScripts([target], scripts);
+    scriptChanged = true;
+    stage = 'network';
+    await writeRules(makeRules(settings));
+    ruleChanged = true;
+    const observed = await inspect(settings);
+    if (!observed.errors.length) {
+      // Commit last. If interrupted earlier, startup repairs against the
+      // previous saved settings rather than replaying a failed enable.
+      stage = 'storage';
+      if (save) await persist(settings);
+      unsavedOff = undefined;
+      return result(settings, observed);
     }
-  } catch { /* Reconcile lost registration after extension update. */ }
-  await apply(desired);
+    errors.push(...observed.errors);
+  } catch (e) { errors.push(failure(stage, e)); }
+
+  // Restore only resources actually changed. One failed rollback must not
+  // prevent the other, even if userScripts access was revoked mid-save.
+  if (ruleChanged) {
+    try { await writeRules(rules); } catch (e) { errors.push(failure('network', e)); }
+  }
+  if (scriptChanged) {
+    try { await writeScripts(scripts, await getScripts()); } catch (e) { errors.push(failure('userScripts', e)); }
+  }
+  const observed = await inspect(previous);
+  const code = !save ? 'partialApply' : observed.errors.length ? 'rollbackFailed' : 'rolledBack';
+  return result(previous, observed, code, errors);
+}
+
+async function reconcile(next) {
+  if (next && !next.enabled) return disable(next, true);
+  const saved = await chrome.storage.local.get(['settings', 'pending']);
+  const desired = normalizeSettings(unsavedOff || saved.pending || saved.settings || DEFAULT_SETTINGS);
+  const mustSave = !!unsavedOff || !!saved.pending || !saved.settings;
+  if (next) return enable(next, desired, true);
+  if (!desired.enabled && mustSave) return disable(desired, true);
+  if (mustSave) await persist(desired);
+  const observed = await inspect(desired);
+  if (!observed.errors.length) return result(desired, observed);
+  return desired.enabled ? enable(desired, desired, false) : disable(desired, false);
+}
+
+async function run(message) {
+  let response;
+  try {
+    if (message?.type === 'save') response = await reconcile(normalizeSettings(message.settings));
+    else if (message?.type === 'status') response = await reconcile();
+    else return {ok: false, error: {code: 'unknownOperation'}};
+  } catch (e) { response = {ok: false, error: failure('storage', e)}; }
+  try {
+    await chrome.action.setBadgeText({text: response.ok ? '' : '!'});
+    if (!response.ok) await chrome.action.setBadgeBackgroundColor({color: '#b42318'});
+  } catch { /* A badge failure cannot invalidate verified settings. */ }
+  return response;
 }
 
 // Register event handlers synchronously before doing any asynchronous work.
-chrome.runtime.onInstalled.addListener(() => { serial(initialize).catch(recordFailure); });
-chrome.runtime.onStartup.addListener(() => { serial(initialize).catch(recordFailure); });
+const initialize = () => serial(() => run({type: 'status'}));
+chrome.runtime.onInstalled.addListener(initialize);
+chrome.runtime.onStartup.addListener(initialize);
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  // No page bridge, no externally_connectable, no content-script privileged endpoint.
   if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('popup.html')) return false;
-  serial(async () => {
-    if (message?.type === 'save') return {ok: true, settings: await apply(message.settings)};
-    if (message?.type === 'status') {
-      const saved = await chrome.storage.local.get(['settings', 'applyError', 'pending']);
-      const settings = normalizeSettings(saved.settings || DEFAULT_SETTINGS);
-      try {
-        if (saved.pending) throw new Error('Применение прервано. Сохраните настройки ещё раз.');
-        await inspect(settings);
-        return {ok: true, settings};
-      } catch (e) { return {ok: false, settings, error: saved.applyError || errorText(e)}; }
-    }
-    throw new Error('Неизвестная операция.');
-  }).then(respond, e => respond({ok: false, error: errorText(e)}));
+  serial(() => run(message)).then(respond);
   return true;
 });
-async function recordFailure(error) {
-  console.error(error);
-  try {
-    await chrome.storage.local.set({applyError: errorText(error)});
-    await chrome.action.setBadgeText({text: '!'});
-  } catch { /* Storage can itself be unavailable. */ }
-}
-serial(initialize).catch(recordFailure);
+initialize();
