@@ -16,7 +16,7 @@ DIAG = DIST / "diagnostics"
 BUILDS = {
     "win145": ("win64", "145.0.7632.117", "8a5dbab0f694f89285a48f8d93baa6445d11681b8d41aaa4cac1b6d7743198a0"),
     "win159": ("win64", "159.0.8154.112", "15213afbf51b58d415731ad42d53fac7e2151b534c4325c2b14c5899e9ca9f31"),
-    "linux159": ("linux64", "159.0.8154.112", None),
+    "linux159": ("linux64", "159.0.8154.112", "6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb"),
 }
 
 
@@ -34,7 +34,7 @@ def chrome(build):
     with archive.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     print("Browser archive", build, digest, flush=True)
-    if expected and digest != expected:
+    if digest != expected:
         raise ValueError("Chrome archive SHA-256 mismatch")
     if os.name == "nt":
         with ZipFile(archive) as bundle:
