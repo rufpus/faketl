@@ -24,7 +24,7 @@ npm run benchmark -- 9fe10d09067c0501dd3074ad18c5cf87b51c01e5
 npm ci --ignore-scripts
 python tools/package.py HEAD
 python tools/package.py HEAD --verify
-python -m zipfile -e dist/FakeTL-1.2.1-<SHA>.zip dist/unpacked
+python -m zipfile -e dist/FakeTL-1.3.0-<SHA>.zip dist/unpacked
 npm run chrome -- dist/unpacked
 ```
 

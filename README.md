@@ -1,6 +1,6 @@
 # FakeTL — FakeTimeLanguage
 
-[Русский](#русский) · [English](#english) · [Release 1.2.1](https://github.com/rufpus/faketl/releases/tag/v1.2.1) · [Source](https://github.com/rufpus/faketl)
+[Русский](#русский) · [English](#english) · [Release 1.3.0](https://github.com/rufpus/faketl/releases/tag/v1.3.0) · [Source](https://github.com/rufpus/faketl)
 
 ![FTL icon](icons/icon128.png)
 
@@ -20,7 +20,7 @@ FakeTL позволяет выбрать язык и часовой пояс, к
 
 ### Установка и обновление
 
-1. Для проверки исправлений распакуйте [локальный ZIP-кандидат](docs/packaging.md) в пустую папку. В ней должны находиться `manifest.json`, файлы `.js`, `popup.html`, `popup.css` и каталог `icons`. Опубликованный [релиз 1.2.1](https://github.com/rufpus/faketl/releases/tag/v1.2.1) не содержит этих исправлений.
+1. Скачайте [FakeTL-1.3.0.zip](https://github.com/rufpus/faketl/releases/download/v1.3.0/FakeTL-1.3.0.zip) и распакуйте в отдельную папку. В ней должны находиться `manifest.json`, файлы `.js`, `popup.html`, `popup.css` и каталог `icons`. [Контрольная сумма SHA-256](https://github.com/rufpus/faketl/releases/download/v1.3.0/FakeTL-1.3.0.zip.sha256).
 2. Откройте `chrome://extensions` и включите **«Режим разработчика»**.
 3. Нажмите **«Загрузить распакованное расширение»**, выберите папку с `manifest.json`.
 4. В карточке FakeTL нажмите **«Подробнее»** и включите **«Разрешить пользовательские скрипты»**. Без этого доступа popup сообщит, что применение не подтверждено.
@@ -29,7 +29,7 @@ FakeTL позволяет выбрать язык и часовой пояс, к
 
 При обновлении замените файлы в той же папке и нажмите **обновление расширения** в `chrome://extensions`, затем перезагрузите сайты. Существующие настройки сохраняются.
 
-[Сведения о версии](CHANGELOG.md) · [Проверки и CI](docs/testing.md) · [Сборка и проверка ZIP](docs/packaging.md). Исходник иконки `icons/ftl.svg` хранится в репозитории. В кандидат входят PNG 16/32/48/128 пикселей.
+[Сведения о версии](CHANGELOG.md) · [Проверки и CI](docs/testing.md) · [Сборка и проверка ZIP](docs/packaging.md). Исходник иконки `icons/ftl.svg` хранится в репозитории. В архив входят PNG 16/32/48/128 пикселей.
 
 ### Язык, время и интерфейс
 
@@ -121,7 +121,7 @@ This Manifest V3 extension uses JavaScript, HTML and CSS. Its runtime needs no b
 
 ### Installation and updates
 
-1. To review the fixes, extract the [local ZIP candidate](docs/packaging.md) into an empty folder containing `manifest.json`, JavaScript files, `popup.html`, `popup.css` and `icons`. The published [1.2.1 release](https://github.com/rufpus/faketl/releases/tag/v1.2.1) predates these fixes.
+1. Download [FakeTL-1.3.0.zip](https://github.com/rufpus/faketl/releases/download/v1.3.0/FakeTL-1.3.0.zip) and extract it into a separate folder containing `manifest.json`, JavaScript files, `popup.html`, `popup.css` and `icons`. [SHA-256 checksum](https://github.com/rufpus/faketl/releases/download/v1.3.0/FakeTL-1.3.0.zip.sha256).
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Click **Load unpacked** and select the folder containing `manifest.json`.
 4. Open FakeTL’s **Details** and enable **Allow User Scripts**. Without this access the popup reports that application is not confirmed.
@@ -130,7 +130,7 @@ This Manifest V3 extension uses JavaScript, HTML and CSS. Its runtime needs no b
 
 To update, replace files in the same folder, click the extension’s **reload/update** button in `chrome://extensions`, then reload websites. Preferences are preserved.
 
-[Version information](CHANGELOG.md) · [Tests and CI](docs/testing.md) · [Building and verifying the ZIP](docs/packaging.md). The repository includes the icon source `icons/ftl.svg`. The candidate contains 16/32/48/128 px PNGs.
+[Version information](CHANGELOG.md) · [Tests and CI](docs/testing.md) · [Building and verifying the ZIP](docs/packaging.md). The repository includes the icon source `icons/ftl.svg`. The ZIP contains 16/32/48/128 px PNGs.
 
 ### Language, time and interface
 

@@ -1,3 +1,29 @@
+# FakeTL 1.3.0
+
+## Русский
+
+- **Выключение подмены.** FakeTL удаляет сетевое правило `Accept-Language`, даже если Chrome отозвал доступ к пользовательским скриптам. В окне расширения отдельно видно состояние скрипта и сети. При следующем запуске фонового обработчика или открытии FakeTL расширение повторяет незавершённую очистку.
+- **Сохранение настроек.** Изменения, внесённые во время сохранения, остаются в форме. Неверно заполненное поле больше не мешает выключить подмену. Ошибки переведены на русский и английский с сохранением диагностики Chrome.
+- **Совместимость Date.** Конструктор читает методы преобразования аргумента один раз. Для исторических часовых поясов `getTimezoneOffset()` возвращает целые минуты, а локальное время по-прежнему учитывает секунды смещения.
+- **Скорость.** FakeTL повторно использует рассчитанные смещения и реже обращается к Intl. В локальном тесте Node.js 24 на 20 000 конструкторов Date с `getHours()` медиана снизилась с 2061 до 14 мс. Скорость загрузки сайтов отдельно не измерялась.
+- **Проверки и сборка.** Добавлены регрессионные тесты, проверка распакованного ZIP в Chrome for Testing и воспроизводимая сборка из коммита Git. Новых разрешений нет.
+
+**Установка и обновление.** Требуется Chrome 145+. Распакуйте `FakeTL-1.3.0.zip`. В `chrome://extensions` включите режим разработчика и выберите «Загрузить распакованное расширение». При обновлении замените файлы в прежней папке и перезагрузите расширение. В разделе «Подробнее» включите «Разрешить пользовательские скрипты», проверьте профиль и перезагрузите страницы.
+
+**Если доступ был отозван при выключении**, после его возврата сразу откройте FakeTL и сохраните выключенный профиль. До этого Chrome может снова запустить прежний скрипт. Уже открытые страницы сохраняют ранее внедрённый код до перезагрузки.
+
+## English
+
+- **Deactivation.** FakeTL removes its `Accept-Language` rule even when Chrome revokes user script access. The popup reports script and network status separately. Opening FakeTL or restarting its background worker retries incomplete cleanup.
+- **Saving preferences.** Edits made during a save stay in the form. Invalid fields no longer prevent deactivation. Russian and English error messages retain Chrome diagnostics.
+- **Date compatibility.** The constructor reads each argument conversion method once. Historical `getTimezoneOffset()` values use whole minutes while local time calculations retain offset seconds.
+- **Performance.** FakeTL caches offsets and makes fewer Intl calls. In a local Node.js 24 benchmark, the median for 20,000 Date constructors with `getHours()` fell from 2,061 to 14 ms. Website load times were not measured.
+- **Testing and packaging.** Added regression tests, unpacked ZIP verification in Chrome for Testing and reproducible builds from a Git commit. No new permissions.
+
+**Install or update.** Requires Chrome 145+. Extract `FakeTL-1.3.0.zip`, enable Developer mode at `chrome://extensions` and select **Load unpacked**. To update, replace files in the existing folder and reload the extension. Open **Details**, enable **Allow User Scripts**, check the profile and reload open pages.
+
+**If access was revoked during deactivation**, open FakeTL immediately after restoring it and save the disabled profile. Chrome may run the previous script until then. Already open pages retain injected code until reloaded.
+
 # FakeTL 1.2.1
 
 ## Русский
