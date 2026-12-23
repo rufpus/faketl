@@ -20,7 +20,7 @@ FakeTL позволяет выбрать язык и часовой пояс, к
 
 ### Установка и обновление
 
-1. Скачайте **`FakeTL-1.2.1.zip`** из [релиза](https://github.com/rufpus/faketl/releases/tag/v1.2.1) и распакуйте его. Также можно использовать **Code → Download ZIP** или локальный `FakeTL.zip`. В выбранной папке должны находиться `manifest.json`, файлы `.js`, `popup.html`, `popup.css` и каталог `icons`.
+1. Для проверки исправлений распакуйте [локальный ZIP-кандидат](docs/packaging.md) в пустую папку. В ней должны находиться `manifest.json`, файлы `.js`, `popup.html`, `popup.css` и каталог `icons`. Опубликованный [релиз 1.2.1](https://github.com/rufpus/faketl/releases/tag/v1.2.1) не содержит этих исправлений.
 2. Откройте `chrome://extensions` и включите **«Режим разработчика»**.
 3. Нажмите **«Загрузить распакованное расширение»**, выберите папку с `manifest.json`.
 4. В карточке FakeTL нажмите **«Подробнее»** и включите **«Разрешить пользовательские скрипты»**. Без этого доступа popup сообщит, что применение не подтверждено.
@@ -29,7 +29,7 @@ FakeTL позволяет выбрать язык и часовой пояс, к
 
 При обновлении замените файлы в той же папке и нажмите **обновление расширения** в `chrome://extensions`, затем перезагрузите сайты. Существующие настройки сохраняются.
 
-Версия **1.2.1** использует лаконичную иконку **FTL** в лавандово-бирюзовой палитре для панели Chrome и карточки расширения. Релиз содержит ZIP и файл SHA-256. [Сведения о версии](CHANGELOG.md). Исходник — `icons/ftl.svg`, готовые PNG — 16/32/48/128 пикселей. Chrome использует PNG; SVG включён для редактирования.
+[Сведения о версии](CHANGELOG.md) · [Проверки и CI](docs/testing.md) · [Сборка и проверка ZIP](docs/packaging.md). Исходник иконки `icons/ftl.svg` хранится в репозитории. В кандидат входят PNG 16/32/48/128 пикселей.
 
 ### Язык, время и интерфейс
 
@@ -75,7 +75,15 @@ https://news.example.org/article
 
 Статический MAIN-скрипт с `all_frames`, `match_about_blank`, `match_origin_as_fallback` наследует уже применённый профиль для доступных связанных about:blank/srcdoc/blob-фреймов. Список сайтов остаётся внутри функции и не публикуется в window. На исключённом документе не создаётся публичное состояние расширения. Привилегированного моста сообщений нет; фоновый обработчик принимает команды только от своего `popup.html`.
 
-Сохранение последовательно обновляет JS-регистрацию, DNR и хранилище, проверяет записи Chrome и откатывает ошибки. Незавершённое применение хранится как `pending` и восстанавливается при следующем запуске worker. Общей атомарной транзакции между этими API нет: **не начинайте навигацию во время сохранения**. При первой установке, обновлении или восстановлении регистрации ранняя навигация может увидеть прежнюю конфигурацию. После подтверждения сохранения перезагрузите страницы; уже созданные документы, BFCache и предварительно загруженные страницы не обновляются автоматически.
+### Сохранение и частичное отключение
+
+При включении FakeTL проверяет регистрацию скрипта и сетевое правило перед записью профиля. При ошибке он пытается вернуть предыдущие регистрации и проверяет результат. Правки, сделанные во время сохранения, остаются в форме. Сохраните их отдельно.
+
+При выключении запись выключенного профиля, удаление правила и снятие регистрации выполняются независимо. Если доступ к `userScripts` отозван, сеть можно отключить, но подтвердить снятие скрипта нельзя. Popup показывает состояние каждой части. При запуске worker и открытии popup FakeTL сверяет регистрации с сохранённым профилем и повторяет очистку. Если хранилище недоступно, после перезапуска может вернуться прежний профиль.
+
+**После возврата разрешения сразу откройте FakeTL, сохраните выключенный профиль и перезагрузите открытые страницы.** До проверки Chrome может снова запустить старый скрипт. Уже внедрённый JavaScript продолжает действовать в открытых документах даже после удаления сетевого правила. Страницы из BFCache и предварительно загруженные документы тоже могут сохранить прежние значения.
+
+Избегайте навигации во время сохранения. У этих API нет общей транзакции. После установки, обновления или перезапуска Chrome первая навигация может опередить восстановление регистрации. Перед важной загрузкой проверьте профиль в popup.
 
 ### Разрешения и ограничения
 
@@ -92,7 +100,7 @@ https://news.example.org/article
 - Temporal: его определение зоны и форматирование не подменяются.
 - Непрозрачные data/sandbox-документы, недоступный opener или неизвестный origin верхнего уровня. Синхронное обращение к начальному пустому iframe сразу после создания может опередить инъекцию.
 - Нестандартный разбор строк без зоны, например `01/15/2026 12:00` или с пробелом вместо `T`: его локальная семантика остаётся у оригинального Date.parse. Используйте стандартный ISO с `T` или числовой конструктор.
-- Интерфейс Chrome, настройки ОС, HTML date/datetime-local controls, CSS, будущие API, защищённые chrome:// / страницы магазина и другие расширения. Исторические правила зависят от ICU Chrome; смещения с секундами могут дать дробные минуты в getTimezoneOffset, строковый GMT показывает минуты.
+- Интерфейс Chrome, настройки ОС, HTML date/datetime-local controls, CSS, будущие API, защищённые chrome:// / страницы магазина и другие расширения. Исторические правила зависят от ICU Chrome. Локальные вычисления учитывают секунды смещения, а `getTimezoneOffset()` и строковый GMT показывают целые минуты.
 
 Подмена обнаружима и может быть изменена или обойдена кодом страницы/другим realm. Она не меняет IP, геолокацию, язык Chrome или системные настройки и не гарантирует анонимность. Отозванный доступ к сайту, политика организации и другие расширения могут мешать применению.
 
@@ -113,7 +121,7 @@ This Manifest V3 extension uses JavaScript, HTML and CSS. Its runtime needs no b
 
 ### Installation and updates
 
-1. Download **`FakeTL-1.2.1.zip`** from the [release](https://github.com/rufpus/faketl/releases/tag/v1.2.1) and extract it. **Code → Download ZIP** or the local `FakeTL.zip` also work. The selected folder must contain `manifest.json`, the JavaScript files, `popup.html`, `popup.css` and `icons`.
+1. To review the fixes, extract the [local ZIP candidate](docs/packaging.md) into an empty folder containing `manifest.json`, JavaScript files, `popup.html`, `popup.css` and `icons`. The published [1.2.1 release](https://github.com/rufpus/faketl/releases/tag/v1.2.1) predates these fixes.
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Click **Load unpacked** and select the folder containing `manifest.json`.
 4. Open FakeTL’s **Details** and enable **Allow User Scripts**. Without this access the popup reports that application is not confirmed.
@@ -122,7 +130,7 @@ This Manifest V3 extension uses JavaScript, HTML and CSS. Its runtime needs no b
 
 To update, replace files in the same folder, click the extension’s **reload/update** button in `chrome://extensions`, then reload websites. Preferences are preserved.
 
-Version **1.2.1** uses a minimal **FTL** icon in a lavender/teal palette for the Chrome toolbar and extension card. The release includes a ZIP and a SHA-256 file. [Version information](CHANGELOG.md). Source: `icons/ftl.svg`; committed PNGs: 16/32/48/128 pixels. Chrome uses PNG; the SVG is provided for editing.
+[Version information](CHANGELOG.md) · [Tests and CI](docs/testing.md) · [Building and verifying the ZIP](docs/packaging.md). The repository includes the icon source `icons/ftl.svg`. The candidate contains 16/32/48/128 px PNGs.
 
 ### Language, time and interface
 
@@ -168,7 +176,15 @@ The background service worker pre-registers one `chrome.userScripts` script in *
 
 A static MAIN script with all_frames, match_about_blank and match_origin_as_fallback inherits an already applied profile in accessible related about:blank/srcdoc/blob frames. The website list stays inside the function and is not published on window. Exempt documents receive no public extension state. There is no privileged page messaging bridge; the worker accepts commands only from its own popup.html.
 
-Saving serially updates the JS registration, DNR and storage, verifies Chrome’s records and rolls back errors. Interrupted application is stored as pending and reconciled on the next worker start. Chrome has no common atomic transaction across these APIs: **avoid navigation while saving**. Initial installation, updates or registration recovery can race with early navigation. Reload after confirmation; existing documents, BFCache and preloaded pages are not updated automatically.
+### Saving and partial deactivation
+
+When enabling a profile, FakeTL verifies the script and network registrations before storing the profile. On failure it attempts to restore the previous registrations and checks the result. Edits made during a save remain in the form. Save them separately.
+
+Disabling independently saves the off preference, removes the network rule and unregisters the script. With `userScripts` access revoked, the network rule can be removed while script removal remains unverified. The popup shows each status. On worker start or popup open, FakeTL checks the registrations against the saved profile and retries cleanup. If storage fails, restarting may bring back the previous profile.
+
+**After restoring permission, immediately open FakeTL, save the disabled profile and reload open pages.** Chrome may run the old script again before that check. Already injected JavaScript remains active in existing documents even after the network rule is removed. BFCache and preloaded pages can also retain earlier values.
+
+Avoid navigating while saving. The APIs do not share a transaction. On installation, update or browser restart, the first navigation can precede registration recovery. Verify the profile in the popup before opening a sensitive page.
 
 ### Permissions and limitations
 
@@ -185,7 +201,7 @@ No additional tabs, activeTab, scripting, webRequest or DNR feedback permission 
 - Temporal: zone detection and formatting are unchanged.
 - Opaque data/sandbox documents, inaccessible openers or unknown top-level origins. Synchronously accessing an initial empty iframe immediately after creation can precede injection.
 - Implementation-dependent legacy parsing without a zone, such as `01/15/2026 12:00` or a space instead of `T`; original Date.parse retains its local semantics. Use standard ISO with `T` or the numeric constructor.
-- The Chrome UI, OS settings, HTML date/datetime-local controls, CSS, future APIs, protected chrome:// / store pages and other extensions. Historical rules depend on Chrome ICU; offsets containing seconds can produce fractional getTimezoneOffset minutes, while the GMT string shows minutes.
+- The Chrome UI, OS settings, HTML date/datetime-local controls, CSS, future APIs, protected chrome:// / store pages and other extensions. Historical rules depend on Chrome ICU. Local calculations retain offset seconds. `getTimezoneOffset()` and the GMT string show whole minutes.
 
 Spoofing is detectable and can be changed or bypassed by page code or another realm. It does not change IP, geolocation, Chrome language or OS preferences and does not guarantee anonymity. Revoked site access, organization policy and other extensions can interfere with application.
 
