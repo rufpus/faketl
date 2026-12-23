@@ -8,6 +8,7 @@ let activeSettings = null;
 let messageState = null;
 let applicationError = null;
 let applied = null;
+let revision = 0;
 let selectedTab = 'profile';
 let currentSite = '';
 const t = (key, values) => translate(uiLanguage, key, values);
@@ -94,6 +95,7 @@ function fill(settings) {
   renderZones(); renderSites(); renderEnabled();
 }
 function dirty() {
+  revision++;
   if (!applicationError) message('unsaved');
 }
 for (const flag of flags) flag.addEventListener('click', async () => {
@@ -149,6 +151,7 @@ async function request(payload) {
 $('settings-form').addEventListener('submit', async event => {
   event.preventDefault();
   if ($('save').disabled) return;
+  const submitted = revision;
   const enabled = $('enabled').checked;
   const languages = [$('primary-language').value, ...$('other-languages').value.split(/[,\n]+/).map(x => x.trim()).filter(Boolean)];
   let settings, invalidDraft = false;
@@ -164,6 +167,7 @@ $('settings-form').addEventListener('submit', async event => {
   try {
     const result = await request({type: 'save', settings});
     if (!result?.ok) return;
+    if (revision !== submitted) return message('unsaved');
     if (invalidDraft) return message('draftKept');
     fill(result.settings);
     message('saved', 'success');
@@ -184,7 +188,7 @@ catch (e) { errorMessage(e); }
 renderInterface(); flags.forEach(button => { button.disabled = false; });
 try {
   const status = await request({type: 'status'});
-  if (status?.settings) fill(status.settings);
+  if (status?.settings && revision === 0) fill(status.settings);
 }
 finally { $('save').disabled = false; }
 try { currentSite = await activeSite(); renderSites(); } catch { /* Manual site entry remains available. */ }
