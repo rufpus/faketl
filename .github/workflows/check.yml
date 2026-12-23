@@ -1,0 +1,45 @@
+name: FakeTL suite
+on:
+  workflow_call:
+    inputs:
+      runner:
+        required: true
+        type: string
+      suite:
+        required: true
+        type: string
+    outputs:
+      completed:
+        value: ${{ jobs.check.outputs.completed }}
+permissions:
+  contents: read
+jobs:
+  check:
+    name: Verify
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 18
+    outputs:
+      completed: ${{ steps.run.outputs.completed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - id: run
+        env:
+          SUITE: ${{ inputs.suite }}
+          PYTHONUTF8: '1'
+        shell: bash
+        run: python tools/check.py "$SUITE"
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: diagnostics-${{ inputs.suite }}
+          path: dist/diagnostics/
+          retention-days: 7

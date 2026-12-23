@@ -1,34 +1,57 @@
 name: FakeTL CI
-on: [push, pull_request, merge_group]
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  merge_group:
+    types: [checks_requested]
+
 permissions:
   contents: read
+concurrency:
+  group: faketl-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  verify:
-    name: Tests and unpacked Chrome candidate
+  unit:
+    name: Unit and packaging
+    uses: ./.github/workflows/check.yml
+    with:
+      runner: ubuntu-24.04
+      suite: unit
+  minimum:
+    name: Windows Chrome 145
+    uses: ./.github/workflows/check.yml
+    with:
+      runner: windows-2022
+      suite: win145
+  linux:
+    name: Linux Chrome 159
+    uses: ./.github/workflows/check.yml
+    with:
+      runner: ubuntu-24.04
+      suite: linux159
+  required:
+    name: FakeTL required CI
+    needs: [unit, minimum, linux]
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-      - run: python -m unittest discover -s tests -p 'test_*.py'
-      - name: Build and verify the checked-out commit
-        run: |
-          python tools/package.py HEAD
-          python tools/package.py HEAD --verify
-          python -m zipfile -e dist/FakeTL-*.zip dist/unpacked
-      - name: Run the unpacked extension in Chrome for Testing
+      - name: Require successful jobs and explicit test completion
         env:
-          CHROME_VERSION: '159.0.8154.112'
+          RESULTS: ${{ toJSON(needs) }}
+          CANCELLED: ${{ cancelled() }}
         run: |
-          curl -fsSL --retry 3 "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/linux64/chrome-linux64.zip" -o "$RUNNER_TEMP/chrome.zip"
-          unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
-          CHROME_PATH="$RUNNER_TEMP/chrome-linux64/chrome" npm run chrome -- dist/unpacked
+          python - <<'PY'
+          import json, os, sys
+          results = json.loads(os.environ['RESULTS'])
+          expected = {'unit':'unit', 'minimum':'win145', 'linux':'linux159'}
+          print(results)
+          if (os.environ['CANCELLED'] != 'false' or set(results) != set(expected)
+              or any(j['result'] != 'success' or j['outputs'].get('completed') != expected[key]
+                     for key, j in results.items())):
+              sys.exit('Missing, skipped, cancelled or failed mandatory checks')
+          PY
