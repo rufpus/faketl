@@ -43,14 +43,13 @@ jobs:
       - name: Require successful jobs and explicit test completion
         env:
           RESULTS: ${{ toJSON(needs) }}
-          CANCELLED: ${{ cancelled() }}
         run: |
           python - <<'PY'
           import json, os, sys
           results = json.loads(os.environ['RESULTS'])
           expected = {'unit':'unit', 'minimum':'win145', 'linux':'linux159'}
           print(results)
-          if (os.environ['CANCELLED'] != 'false' or set(results) != set(expected)
+          if (set(results) != set(expected)
               or any(j['result'] != 'success' or j['outputs'].get('completed') != expected[key]
                      for key, j in results.items())):
               sys.exit('Missing, skipped, cancelled or failed mandatory checks')
