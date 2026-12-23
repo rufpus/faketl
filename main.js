@@ -202,7 +202,9 @@
       construct(target, args, newTarget) { return construct(target, argumentsFor(args), newTarget); }
     });
     Object.defineProperty(Intl, name, {...Object.getOwnPropertyDescriptor(Intl, name), value: Wrapped});
-
+    Object.defineProperty(Original.prototype, 'constructor', {
+      ...Object.getOwnPropertyDescriptor(Original.prototype, 'constructor'), value: Wrapped
+    });
   }
 
   for (const [local, index] of Object.entries({
