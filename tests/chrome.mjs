@@ -1,16 +1,20 @@
 // Standalone integration test. Only a fresh temporary Chrome for Testing profile is used.
 import {createRequire} from 'node:module';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, rm, mkdir, writeFile, readFile} from 'node:fs/promises';
+import {version as osVersion, release} from 'node:os';
 import {resolve, join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
+import {checkIntlFrames} from './intl-frames.mjs';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 const {chromium} = createRequire(import.meta.url)('playwright-core');
 const executablePath = process.env.CHROME_PATH;
 assert(executablePath, 'Set CHROME_PATH to a Chrome for Testing executable (145+)');
 const extension = resolve(process.argv[2] || '.');
+const manifest = JSON.parse(await readFile(join(extension,'manifest.json'),'utf8'));
+assert.equal(manifest.minimum_chrome_version,'145');
 const profile = await mkdtemp(join(tmpdir(), 'faketl-chrome-'));
 const snapshot = `({
   zone:Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -47,7 +51,8 @@ async function launch() {
   });
   ctx.setDefaultTimeout(10000);
   const version = ctx.browser().version();
-  console.log('Chrome', version, extension);
+  console.log('Chrome', version, osVersion(), release(), extension);
+  if (process.env.EXPECT_CHROME) assert.equal(version,process.env.EXPECT_CHROME);
   assert(parseInt(version) >= 145);
   manager = ctx.pages()[0];
   await manager.goto('chrome://extensions/');
@@ -128,6 +133,12 @@ try {
   const utc = await verified();
   assert.deepEqual(utc.languages,['en-US','en']);
   assert.equal(utc.timeZone,'UTC');
+  assert.deepEqual(await popup.evaluate(async () => [
+    chrome.runtime.getManifest().name,
+    (await chrome.userScripts.getScripts()).map(s=>s.id),
+    (await chrome.scripting.getRegisteredContentScripts()).map(s=>s.id),
+    (await chrome.declarativeNetRequest.getDynamicRules()).map(r=>r.id)
+  ]),['FakeTL',['locale-timezone-main-v1'],['faketl-enable-v1'],[1]]);
   await navigate(utc);
   // Start a real save, then edit before Chrome can deliver the async reply.
   await popup.evaluate(() => {
@@ -141,6 +152,7 @@ try {
   assert.match(await popup.locator('#message').innerText(),/Есть изменения/);
   assert.deepEqual(await verified(),utc);
   console.log('PASS unsaved draft preserved across popup save');
+  await checkIntlFrames({ctx,verified,utc});
   const moscow = await verified({...utc,timeZone:'Europe/Moscow',languages:['fr-FR','fr']});
   await navigate(moscow);
   await verified({...moscow,sites:['127.0.0.1']});
@@ -200,7 +212,7 @@ try {
   await togglePermission(true);
   const beforeRecheck = await navigate();
   assert.equal(beforeRecheck[0][1],original[0][1]);
-  assert.ok([ny.timeZone,original[0][0].zone].includes(beforeRecheck[0][0].zone));
+  assert.deepEqual(beforeRecheck,original,'The old registration must remain inert even before popup or worker recovery');
   console.log('Permission restored before opening popup',beforeRecheck[0]);
   await permission(true);
   assert.deepEqual(await popup.evaluate(()=>chrome.userScripts.getScripts()),[]);
@@ -214,8 +226,81 @@ try {
   assert.equal(await web.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone),ny.timeZone);
   await navigate('original',true);
   console.log('PASS restored permission, re-enable and normal disable');
+  await verified(ny);
+  await permission(false);
+  const edited = await request(moscow);
+  assert.equal(edited.ok,false);
+  assert.equal(edited.error.code,'partialApply');
+  assert.deepEqual(edited.settings,moscow);
+  assert.deepEqual(await rules(),[]);
+  await popup.close();
+  await stopWorker();
+  await togglePermission(true);
+  const resumed = await navigate();
+  for (const [i,[early,header]] of resumed.entries()) {
+    assert.ok([original[i][0].language,moscow.languages[0]].includes(early.language));
+    assert.ok([original[i][1],'fr-FR,fr;q=0.9'].includes(header));
+  }
+  await ctx.close();
+  await launch();
+  await until(async () => (await navigate()).every(([s,h]) =>
+    s.language==='fr-FR' && h==='fr-FR,fr;q=0.9'), 'deferred profile after restart');
+  await permission(true);
+  assert.deepEqual(await verified(),moscow);
+  await navigate(moscow);
+  console.log('PASS deferred edit after permission restoration and browser restart');
+  await checkLegacy();
+} catch (error) {
+  await mkdir('dist/diagnostics',{recursive:true});
+  await writeFile('dist/diagnostics/error.txt',error.stack || String(error));
+  for (const [index,page] of (ctx?.pages() || []).entries()) {
+    await page.screenshot({path:'dist/diagnostics/page-'+index+'.png',timeout:2500}).catch(()=>{});
+  }
+  throw error;
 } finally {
   await ctx?.close();
   server.close();
   await rm(profile,{recursive:true,force:true,maxRetries:3});
+}
+
+// Seed the real extension's persistent stores in this disposable profile.
+// Inspect the stale state before stopping its worker, then wake it twice.
+async function checkLegacy() {
+  for (const enabled of [false,true]) {
+    const stale = await verified({enabled:true,timeZone:'Asia/Tokyo',languages:['ja-JP','ja'],siteMode:'exclude',sites:[]});
+    const old = {enabled,timeZone:'America/New_York',languages:['fr-fr','fr']};
+    await popup.evaluate(async ({old,stale}) => {
+      await chrome.storage.local.set({settings:old,pending:stale,applyError:'legacy'});
+      const [script]=await chrome.userScripts.getScripts();
+      await chrome.userScripts.update([{id:script.id,excludeMatches:['https://example.org/*']}]);
+    },{old,stale});
+    const inspect = () => popup.evaluate(async () => ({
+      saved:await chrome.storage.local.get(['settings','pending','applyError','deferred']),
+      scripts:await chrome.userScripts.getScripts(),
+      gates:await chrome.scripting.getRegisteredContentScripts(),
+      rules:await chrome.declarativeNetRequest.getDynamicRules()
+    }));
+    const before = await inspect();
+    assert.equal(before.saved.settings.enabled,enabled);
+    assert.equal(before.scripts[0].excludeMatches.length,1);
+    assert.equal(before.rules[0].action.requestHeaders[0].value,'ja-JP,ja;q=0.9');
+    const expected = {...old,languages:['fr-FR','fr'],siteMode:'exclude',sites:[]};
+    await stopWorker();
+    assert.deepEqual(await verified(),expected);
+    const once = await inspect();
+    assert.deepEqual(once.saved,{settings:expected,pending:null,applyError:null,deferred:false});
+    for (const list of [once.scripts,once.gates,once.rules]) assert.equal(list.length,Number(enabled));
+    if(enabled) assert.equal(once.scripts[0].excludeMatches?.length || 0,0);
+    await navigate(enabled ? expected : 'original');
+    await stopWorker();
+    assert.deepEqual(await verified(),expected);
+    assert.deepEqual(await inspect(),once);
+    await ctx.close();
+    await launch();
+    await permission(true);
+    assert.deepEqual(await verified(),expected);
+    assert.deepEqual(await inspect(),once);
+    await navigate(enabled ? expected : 'original');
+    console.log('PASS stale profile restart and idempotent migration enabled='+enabled);
+  }
 }
