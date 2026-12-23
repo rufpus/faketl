@@ -3,19 +3,23 @@ export const SCRIPT_ID = 'locale-timezone-main-v1';
 export const RULE_ID = 1;
 export const CONFIG_KEY = 'locale-timezone/config/v1';
 
+function settingsError(Type, code, detail = '') {
+  return Object.assign(new Type(detail || code), {code, detail});
+}
+
 export function normalizeSites(input) {
   if (!Array.isArray(input) || input.length > 100 || input.some(x => typeof x !== 'string' || !x.trim() || x.length > 2048)) {
-    throw new RangeError('Укажите не более 100 доменов или HTTP/HTTPS-адресов.');
+    throw settingsError(RangeError, 'sitesLimit');
   }
   const domains = input.map(value => {
     const text = value.trim();
     let url;
     try { url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`); }
-    catch { throw new RangeError('Некорректный адрес сайта: ' + text); }
+    catch { throw settingsError(RangeError, 'invalidSite', text); }
     const host = url.hostname.toLowerCase().replace(/\.$/, '');
     const validLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || !host || host.length > 253 || !host.split('.').every(x => validLabel.test(x))) {
-      throw new RangeError('Некорректный адрес сайта: ' + text);
+      throw settingsError(RangeError, 'invalidSite', text);
     }
     return host;
   });
@@ -31,18 +35,22 @@ export function siteApplies(settings, hostname) {
 }
 
 export function normalizeSettings(input) {
-  if (!input || typeof input.enabled !== 'boolean') throw new TypeError('Некорректный переключатель.');
+  if (!input || typeof input.enabled !== 'boolean') throw settingsError(TypeError, 'invalidEnabled');
   if (typeof input.timeZone !== 'string' || input.timeZone.length > 100 || /^[+-]/.test(input.timeZone)) {
-    throw new RangeError('Выберите часовой пояс IANA.');
+    throw settingsError(RangeError, 'invalidZone');
   }
-  const timeZone = new Intl.DateTimeFormat('en-US', {timeZone: input.timeZone}).resolvedOptions().timeZone;
+  let timeZone;
+  try { timeZone = new Intl.DateTimeFormat('en-US', {timeZone: input.timeZone}).resolvedOptions().timeZone; }
+  catch { throw settingsError(RangeError, 'invalidZone', input.timeZone); }
   if (!Array.isArray(input.languages) || !input.languages.length || input.languages.length > 10 ||
       input.languages.some(x => typeof x !== 'string' || !x.trim() || x.length > 100)) {
-    throw new RangeError('Укажите от 1 до 10 языков BCP 47.');
+    throw settingsError(RangeError, 'invalidLanguages');
   }
-  const languages = Intl.getCanonicalLocales(input.languages.map(x => x.trim()));
+  let languages;
+  try { languages = Intl.getCanonicalLocales(input.languages.map(x => x.trim())); }
+  catch (error) { throw settingsError(RangeError, 'invalidLanguages', error.message); }
   const siteMode = input.siteMode ?? 'exclude';
-  if (!['exclude', 'include'].includes(siteMode)) throw new RangeError('Выберите режим применения к сайтам.');
+  if (!['exclude', 'include'].includes(siteMode)) throw settingsError(RangeError, 'invalidSiteMode');
   const sites = normalizeSites(input.sites ?? []);
   return {enabled: input.enabled, timeZone, languages, siteMode, sites};
 }
@@ -55,7 +63,7 @@ export function makeScript(settings, packagedSource) {
   // Only canonical, validated JSON is interpolated; never user-provided source code.
   const json = JSON.stringify(settings).replace(/</g, '\\u003c');
   const marker = '/*FAKETL_CONFIG*/ undefined';
-  if (!packagedSource.includes(marker)) throw new Error('Не удалось прочитать main.js из пакета расширения.');
+  if (!packagedSource.includes(marker)) throw settingsError(Error, 'readSource');
   return {
     id: SCRIPT_ID, matches: ['http://*/*', 'https://*/*'], allFrames: true,
     runAt: 'document_start', world: 'MAIN',

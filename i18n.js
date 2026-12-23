@@ -12,7 +12,24 @@ const messages = {
     reload: 'Перезагрузить', noResponse: 'Нет ответа от фонового обработчика.', noTab: 'Не найдена текущая вкладка.',
     uiSaved: 'Язык интерфейса сохранён. Настройки сайтов не изменились.', uiSaveFailed: 'Не удалось сохранить язык интерфейса: {error}',
     settingsTabs: 'Разделы настроек', profileTab: 'Язык и время', sitesTab: 'Сайты',
-    on: 'Включено', off: 'Выключено', unsaved: 'Есть изменения. Нажмите «Сохранить».',
+    on: 'Выбрано: включить', off: 'Выбрано: выключить', unsaved: 'Есть изменения. Нажмите «Сохранить».',
+    draftKept: 'Подмена выключена. Некорректные поля остались в черновике. Перезагрузите открытые страницы.',
+    appliedState: 'Скрипт страницы: {script}. Сеть: {network}.',
+    state_on: 'включён', state_off: 'выключен', state_unknown: 'нет данных', state_mismatch: 'другая конфигурация',
+    network_on: 'включена', network_off: 'выключена',
+    partialDisable: 'Полное отключение не подтверждено. Повторите сохранение.',
+    retryCleanup: 'После возврата доступа сначала откройте FakeTL, сохраните выключенный профиль и перезагрузите страницы. До этого возможен запуск прежнего скрипта.',
+    partialApply: 'Профиль применён не полностью. Повторите сохранение.',
+    rolledBack: 'Сохранение не удалось. Восстановлен прежний профиль.',
+    rollbackFailed: 'Сохранение и откат не завершены. Повторите сохранение.',
+    userScripts: 'Проверьте доступ к userScripts в chrome://extensions → FakeTL → Подробнее → Разрешить пользовательские скрипты.',
+    network: 'Не удалось изменить или проверить сетевое правило.',
+    storage: 'Ошибка хранилища. После перезапуска может вернуться прежний профиль.', mismatch: 'Активные правила отличаются от сохранённых.',
+    unknownOperation: 'Неизвестная операция.', readSource: 'Не удалось прочитать main.js из пакета расширения.',
+    sitesLimit: 'Укажите не более 100 доменов или HTTP/HTTPS-адресов.',
+    invalidSite: 'Некорректный адрес сайта.', invalidSiteMode: 'Выберите режим применения к сайтам.',
+    invalidEnabled: 'Некорректное значение переключателя.', invalidZone: 'Выберите часовой пояс IANA.',
+    invalidLanguages: 'Укажите от 1 до 10 языков в формате BCP 47.',
     scopeTitle: 'Где применять подмену', excludeMode: 'Везде, кроме списка', includeMode: 'Только на сайтах из списка',
     excludeDescription: 'Указанные сайты увидят исходные значения.', includeDescription: 'Все остальные сайты увидят исходные значения.',
     exceptionsLabel: 'Сайты без подмены', includedLabel: 'Сайты с подменой', sitesPlaceholder: 'example.com\nnews.example.org',
@@ -36,7 +53,24 @@ const messages = {
     reload: 'Reload page', noResponse: 'No response from the background worker.', noTab: 'No active tab found.',
     uiSaved: 'Interface language saved. Website settings are unchanged.', uiSaveFailed: 'Could not save the interface language: {error}',
     settingsTabs: 'Settings sections', profileTab: 'Language & time', sitesTab: 'Websites',
-    on: 'On', off: 'Off', unsaved: 'Unsaved changes. Click Save.',
+    on: 'Requested: on', off: 'Requested: off', unsaved: 'Unsaved changes. Click Save.',
+    draftKept: 'Spoofing is off. Invalid fields are still in the draft. Reload open pages.',
+    appliedState: 'Page script: {script}. Network: {network}.',
+    state_on: 'on', state_off: 'off', state_unknown: 'unknown', state_mismatch: 'different configuration',
+    network_on: 'on', network_off: 'off',
+    partialDisable: 'Full deactivation could not be verified. Save again.',
+    retryCleanup: 'After restoring access, open FakeTL first, save the disabled profile and reload pages. The previous script may run until then.',
+    partialApply: 'Profile only partially applied. Save again.',
+    rolledBack: 'Save failed. The previous profile was restored.',
+    rollbackFailed: 'Save and rollback did not complete. Save again.',
+    userScripts: 'Check access to userScripts at chrome://extensions → FakeTL → Details → Allow User Scripts.',
+    network: 'Could not update or check the network rule.',
+    storage: 'Storage failed. The previous profile may return after restart.', mismatch: 'Active rules differ from saved settings.',
+    unknownOperation: 'Unknown operation.', readSource: 'Could not read main.js from the extension package.',
+    sitesLimit: 'Enter up to 100 domains or HTTP/HTTPS URLs.',
+    invalidSite: 'Invalid website address.', invalidSiteMode: 'Choose a website mode.',
+    invalidEnabled: 'Invalid enabled setting.', invalidZone: 'Choose a valid IANA time zone.',
+    invalidLanguages: 'Enter between 1 and 10 valid BCP 47 language tags.',
     scopeTitle: 'Where to apply spoofing', excludeMode: 'Everywhere except the list', includeMode: 'Only websites in the list',
     excludeDescription: 'Listed websites see the original values.', includeDescription: 'All other websites see the original values.',
     exceptionsLabel: 'Websites without spoofing', includedLabel: 'Websites with spoofing', sitesPlaceholder: 'example.com\nnews.example.org',
@@ -53,29 +87,19 @@ export function translate(language, key, values = {}) {
   if (text === undefined) throw new Error(`Unknown translation: ${key}`);
   return text.replace(/\{(\w+)\}/g, (_, name) => values[name] ?? `{${name}}`);
 }
-const errorTranslations = [
-  ['Нет ответа от фонового обработчика.', 'No response from the background worker.'],
-  ['Не найдена текущая вкладка.', 'No active tab found.'],
-  ['Укажите не более 100 доменов или HTTP/HTTPS-адресов.', 'Enter up to 100 domains or HTTP/HTTPS URLs.'],
-  ['Некорректный адрес сайта:', 'Invalid website address:'],
-  ['Выберите режим применения к сайтам.', 'Choose a website mode.'],
-  ['Откройте обычный HTTP/HTTPS-сайт, чтобы добавить его.', 'Open a regular HTTP/HTTPS website to add it.'],
-  ['Некорректный переключатель.', 'Invalid enabled setting.'],
-  ['Выберите часовой пояс IANA.', 'Choose a valid IANA time zone.'],
-  ['Укажите от 1 до 10 языков BCP 47.', 'Enter between 1 and 10 BCP 47 language tags.'],
-  ['Не удалось прочитать main.js из пакета расширения.', 'Could not read main.js from the extension package.'],
-  ['Нет доступа к userScripts. В chrome://extensions откройте «Подробнее» и включите «Разрешить пользовательские скрипты», затем снова сохраните настройки.', 'The userScripts API is unavailable. Open chrome://extensions, click Details, enable Allow User Scripts, then save the settings again.'],
-  ['Сохранённые настройки и активные правила не совпадают. Нажмите «Сохранить и применить».', 'Saved settings do not match the active rules. Click Save and apply.'],
-  ['Сохранённые настройки и активные правила не совпадают. Нажмите «Сохранить».', 'Saved settings do not match the active rules. Click Save.'],
-  ['Применение прервано. Сохраните настройки ещё раз.', 'Application was interrupted. Save the settings again.'],
-  ['Неизвестная операция.', 'Unknown operation.'],
-  ['Откат неполный:', 'Rollback is incomplete:'],
-  ['Предыдущая конфигурация восстановлена.', 'The previous configuration has been restored.']
-];
 export function localizedError(error, language) {
-  let text = error?.message || String(error);
-  if (language === 'en') for (const [ru, en] of errorTranslations) text = text.replaceAll(ru, en);
-  return text;
+  if (!error?.code) return error?.message || String(error);
+  const label = Object.hasOwn(messages.en, error.code)
+    ? translate(language, error.code)
+    : error.message || error.code;
+  const seen = new Set();
+  const causes = (error.causes || []).map(cause => {
+    if (seen.has(cause.code)) return cause.detail;
+    seen.add(cause.code);
+    return localizedError(cause, language);
+  });
+  return [label, error.detail, ...causes]
+    .filter(Boolean).join(' ');
 }
 const cityNames = {
   ru: {UTC: 'UTC — постоянное UTC+0', 'Europe/Moscow': 'Москва', 'Europe/Berlin': 'Берлин', 'America/New_York': 'Нью-Йорк', 'Asia/Tokyo': 'Токио', 'Europe/London': 'Лондон', 'Asia/Kolkata': 'Калькутта', 'Asia/Calcutta': 'Калькутта', 'America/Los_Angeles': 'Лос-Анджелес'},
