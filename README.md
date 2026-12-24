@@ -1,6 +1,8 @@
 # FakeTL · FakeTimeLanguage
 
-[![CI · main](https://github.com/rufpus/faketl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rufpus/faketl/actions/workflows/ci.yml) **Chrome 145+** · Manifest V3 · [Releases](https://github.com/rufpus/faketl/releases)
+[![CI · main](https://github.com/rufpus/faketl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rufpus/faketl/actions/workflows/ci.yml) **Chrome 145+** · Manifest V3 · [FakeTL 1.3.1](https://github.com/rufpus/faketl/releases/tag/v1.3.1)
+
+**[Скачать / Download ZIP](https://github.com/rufpus/faketl/releases/download/v1.3.1/FakeTL-1.3.1.zip)** · [SHA-256](https://github.com/rufpus/faketl/releases/download/v1.3.1/FakeTL-1.3.1.zip.sha256) · [История изменений / Changelog](CHANGELOG.md)
 
 [Русский](#русский) · [Установка](#установка) · [Настройка](#настройка) · [Диагностика](#диагностика) · [Разработка](#разработка)<br>
 [English](#english) · [Install](#install) · [Configure](#configure) · [Troubleshooting](#troubleshooting) · [Development](#development)
@@ -11,7 +13,7 @@ FakeTL задаёт язык и часовой пояс, которые видя
 
 ### Установка
 
-1. Используйте **Chrome 145 или новее**. Версия 145 нужна для фильтров [сетевых правил](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest) по домену верхней страницы. Для проверки этой ветки [соберите ZIP](docs/packaging.md) и распакуйте его в отдельную папку. Готовые выпуски могут отличаться от кода ветки.
+1. Скачайте [FakeTL-1.3.1.zip](https://github.com/rufpus/faketl/releases/download/v1.3.1/FakeTL-1.3.1.zip) и распакуйте его в отдельную папку. Требуется **Chrome 145 или новее** для фильтров [сетевых правил](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest) по домену верхней страницы.
 2. Откройте `chrome://extensions`, включите **Режим разработчика**, нажмите **Загрузить распакованное расширение** и выберите папку с `manifest.json`. Оставьте папку на диске.
 3. В карточке FakeTL откройте **Подробнее → Разрешить пользовательские скрипты**. Убедитесь, что Chrome разрешает расширению работать на нужных сайтах.
 4. Откройте FakeTL, проверьте профиль и нажмите **Сохранить**. Перезагрузите уже открытые страницы. Кнопка **Перезагрузить** обновляет только текущую вкладку.
@@ -76,7 +78,7 @@ FakeTL changes the language and time zone exposed to regular websites. Use one p
 
 ### Install
 
-1. Use **Chrome 145 or later** for [network rules](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest) scoped to the top-level domain. To try this branch, [build the ZIP](docs/packaging.md) and extract it into a dedicated folder. Published releases may differ from the branch.
+1. Download [FakeTL-1.3.1.zip](https://github.com/rufpus/faketl/releases/download/v1.3.1/FakeTL-1.3.1.zip) and extract it into a dedicated folder. Use **Chrome 145 or later** for [network rules](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest) scoped to the top-level domain.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`. Keep the folder on disk.
 3. In FakeTL’s **Details**, turn on **Allow User Scripts**. Check that Chrome allows site access where needed.
 4. Open FakeTL, check your profile and click **Save**. Reload existing pages. **Reload page** refreshes just the current tab.

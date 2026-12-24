@@ -1,3 +1,33 @@
+# FakeTL 1.3.1
+
+## Русский
+
+- **Восстановление профиля.** После возврата доступа к пользовательским скриптам FakeTL сверяет сохранённые настройки с активными скриптами и сетевым правилом. Выключенный профиль остаётся выключенным.
+- **Совместимость.** Исправлено повторное создание форматтеров через `Intl`. Добавлены проверки часовых поясов, вложенных фреймов и обновления с 1.3.0.
+- **Производительность.** Сократилось число вычислений смещения часового пояса при обработке больших наборов дат.
+- **Новое разрешение `scripting`.** Оно позволяет отключить запуск скрипта профиля при отзыве `userScripts`. Список доступных сайтов не расширен.
+
+**Установка и обновление · Chrome 145+**
+
+1. Скачайте `FakeTL-1.3.1.zip` из раздела Assets. При обновлении замените файлы в прежней папке, сохранив установленное расширение.
+2. Откройте `chrome://extensions` и оставьте режим разработчика включённым. При первой установке нажмите «Загрузить распакованное расширение», при обновлении перезагрузите FakeTL.
+3. В разделе «Подробнее» включите «Разрешить пользовательские скрипты». Откройте FakeTL, дождитесь проверки профиля и перезагрузите вкладки. Сразу после обновления заголовок может измениться раньше, чем значения JavaScript.
+
+## English
+
+- **Profile recovery.** When user script access returns, FakeTL reconciles the active scripts and network rule with the saved profile. A disabled profile stays off.
+- **Compatibility.** Fixed formatter reconstruction via `Intl`. Added checks for time zones, nested frames and upgrading from 1.3.0.
+- **Performance.** Large date collections now require fewer time zone offset calculations.
+- **New `scripting` permission.** FakeTL can disable profile activation when `userScripts` access is revoked. Site permissions are unchanged.
+
+**Install or update · Chrome 145+**
+
+1. Download `FakeTL-1.3.1.zip` from Assets. To update, replace the files in the same folder and keep the extension installed.
+2. Open `chrome://extensions` and keep Developer mode on. Choose **Load unpacked** for a fresh install or reload FakeTL to update.
+3. In **Details**, enable **Allow User Scripts**. Open FakeTL, wait for profile verification and reload your tabs. Immediately after an update, the HTTP header can change before JavaScript values do.
+
+---
+
 # FakeTL 1.3.0
 
 ## Русский

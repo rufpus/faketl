@@ -19,6 +19,8 @@ assert.equal(candidate,(await readFile(newZip+'.sha256','utf8')).split(/\s/)[0])
 const sha = (await readFile(newZip+'.commit','utf8')).trim();
 assert.match(sha,/^[a-f0-9]{40}$/);
 execFileSync('python',['tools/package.py',sha,'--out',dirname(newZip),'--verify']);
+const targetVersion=JSON.parse(execFileSync('git',['show',sha+':manifest.json'],{encoding:'utf8'})).version;
+assert.notEqual(targetVersion,'1.3.0','Expected a new extension version');
 const headless = process.env.HEADED !== '1';
 const report = {sha,previous,candidate,os:[version(),release()],headless,cases:[]};
 const server = createServer((req,res)=>{
@@ -90,13 +92,15 @@ async function scenario(enabled,revoked){
     assert.deepEqual(response.settings,expected);
     const state=await popup.evaluate(async access=>{
       const scripts=access ? await chrome.userScripts.getScripts():null;
-      return {saved:(await chrome.storage.local.get('settings')).settings,
+      return {version:chrome.runtime.getManifest().version,
+        saved:(await chrome.storage.local.get('settings')).settings,
         scripting:await chrome.permissions.contains({permissions:['scripting']}),
         declared:chrome.runtime.getManifest().permissions.includes('scripting'),
         gates:chrome.scripting ? await chrome.scripting.getRegisteredContentScripts():[],
         scripts:scripts?.map(s=>s.id)??null,code:scripts?.[0]?.js[0].code,
         rules:await chrome.declarativeNetRequest.getDynamicRules()};
     },access);
+    assert.equal(state.version,updated?targetVersion:'1.3.0');
     assert.equal(state.declared,updated);
     assert.equal(state.scripting,updated);
     assert.deepEqual(state.saved,expected);
