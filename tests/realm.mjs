@@ -27,6 +27,9 @@ export function realm(profile, location = {}, script = source, count = false) {
       return (...args) => { ++calls; return bound(...args); };
     }});
   `, context);
-  if (profile) vm.runInContext(makeScript({...DEFAULT_SETTINGS, ...profile}, script).js[0].code, context);
+  if (profile) {
+    vm.runInContext(readFileSync(new URL('../permit.js', import.meta.url), 'utf8'), context);
+    vm.runInContext(makeScript({...DEFAULT_SETTINGS, ...profile}, script).js[0].code, context);
+  }
   return code => vm.runInContext(code, context);
 }

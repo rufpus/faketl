@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>FakeTL · local date workloads</title>
+<style>
+  body { margin: 1rem; font: 14px system-ui; color: #223; }
+  button { padding: .5rem; }
+  #calendar { width: 960px; }
+  #chart { width: 960px; height: 420px; }
+</style>
+<script src="/calendar.js"></script>
+<script src="/chart.js"></script>
+<h1>Schedule and hourly readings</h1>
+<nav>
+  <button id="open">Open schedule</button>
+  <button id="next">Next month</button>
+  <button id="draw">Plot readings</button>
+  <button id="update">Update plot</button>
+  <button id="group">Summarize readings by day</button>
+  <button id="cold">Run cold loop</button>
+</nav>
+<output></output>
+<div id="calendar"></div>
+<div id="chart"></div>
+<script src="/workload.js"></script>
+</html>

@@ -13,7 +13,7 @@ from zipfile import BadZipFile, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[1]
 ICONS = {size: f"icons/icon{size}.png" for size in ("16", "32", "48", "128")}
 FILES = sorted([
-    "manifest.json", "background.js", "main.js", "settings.js",
+    "manifest.json", "background.js", "main.js", "settings.js", "permit.js",
     "popup.html", "popup.css", "popup.js", "i18n.js",
     "icons/gb.svg", "icons/ru.svg", *ICONS.values(),
 ])
@@ -52,7 +52,7 @@ def validate(files):
         and manifest["background"] == {"service_worker": "background.js", "type": "module"}
         and manifest["action"]["default_popup"] == "popup.html"
         and manifest["action"]["default_icon"] == manifest["icons"] == ICONS
-        and sorted(manifest["permissions"]) == ["declarativeNetRequestWithHostAccess", "storage", "userScripts"]
+        and sorted(manifest["permissions"]) == ["declarativeNetRequestWithHostAccess", "scripting", "storage", "userScripts"]
         and sorted(manifest["host_permissions"]) == sorted(script["matches"]) == ["http://*/*", "https://*/*"]
         and script["js"] == ["main.js"] and script["world"] == "MAIN"
         and script["run_at"] == "document_start" and script["all_frames"] is True

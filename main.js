@@ -32,6 +32,20 @@
   // The allow/exception list stays inside this synchronous function invocation.
   config = Object.freeze({enabled: true, timeZone: config.timeZone, languages: Object.freeze([...config.languages]), siteHost});
 
+  if (injectedConfig) {
+    const permit = Symbol.for('faketl/permit/v1');
+    if (globalThis[permit] !== true) {
+      Object.defineProperty(globalThis, permit, {value: install, configurable: true});
+      document.addEventListener('readystatechange', () => {
+        if (globalThis[permit] === install) delete globalThis[permit];
+      }, {once: true});
+      return;
+    }
+    delete globalThis[permit];
+  }
+  install();
+  function install() {
+  if (globalThis[installed]) return;
   const NativeDate = Date;
   const NativeDTF = Intl.DateTimeFormat;
   const nativeCanonical = Intl.getCanonicalLocales;
@@ -45,9 +59,9 @@
   const call = (name, date, args = []) => apply(native[name], date, args);
   const time = date => call('getTime', date);
   const pad = (n, width = 2) => String(n).padStart(width, '0');
-  const offsetFormatter = new NativeDTF('en-US-u-nu-latn', {
+  const formatOffset = new NativeDTF('en-US-u-nu-latn', {
     timeZone: config.timeZone, hour: 'numeric', timeZoneName: 'longOffset'
-  });
+  }).format;
   const zoneNameFormatter = new NativeDTF('en-US', {timeZone: config.timeZone, timeZoneName: 'long'});
   const formatParts = NativeDTF.prototype.formatToParts;
   const limit = 8640000000000000;
@@ -58,32 +72,53 @@
   const finite = Number.isFinite;
   const offsets = new Map();
   function readOffset(t) {
-    const zone = apply(formatParts, offsetFormatter, [t]).find(p => p.type === 'timeZoneName').value;
-    if (zone === 'GMT' || zone === 'UTC') return 0;
-    const parts = /([+-])(\d\d):(\d\d)(?::(\d\d))?$/.exec(zone);
+    const zone = formatOffset(t);
+    if (zone.endsWith('GMT') || zone.endsWith('UTC')) return 0;
+    const parts = /(?:GMT|UTC)([+-])(\d\d):(\d\d)(?::(\d\d))?$/.exec(zone);
     if (!parts) throw new RangeError('Unexpected ICU offset: ' + zone);
     return (parts[1] === '-' ? -1 : 1) * (parts[2] * 3600 + parts[3] * 60 + +(parts[4] || 0)) * 1000;
   }
   function offsetAt(t) {
     if (!finite(t)) return NaN;
     if (isUTC) return 0;
-    const start = floor(t / hour) * hour;
+    const start = floor(t / dayMs) * dayMs;
     let entry = offsets.get(start);
     if (!entry) {
-      // IANA transitions are separated by more than one hour. Locate a change
-      // inside a UTC hour to the second, including historical sub-minute offsets.
-      let lo = start, hi = min(start + hour - 1000, limit);
-      const before = readOffset(lo), after = hi === lo ? before : readOffset(hi);
-      if (before !== after) {
-        while (hi - lo > 1000) {
-          const mid = lo + floor((hi - lo) / 2000) * 1000;
-          if (readOffset(mid) === before) lo = mid;
-          else hi = mid;
-        }
-      }
-      entry = {before, after, boundary: hi};
+      // Sparse series only pay for the requested instant. Extend the entry
+      // lazily if this document reads a different second on the same UTC day.
+      const probe = floor(t / 1000) * 1000;
+      const value = readOffset(probe);
+      entry = {probe, before: value, after: value, boundary: null};
       if (offsets.size >= 256) offsets.delete(offsets.keys().next().value);
       offsets.set(start, entry);
+      return value;
+    }
+    if (entry.boundary === null) {
+      if (t >= entry.probe && t < entry.probe + 1000) return entry.before;
+      // IANA zones have at most one transition in a UTC day. Resolve its
+      // exact second, including half-hour and historical non-minute changes.
+      let lo = start, hi = min(start + dayMs - 1000, limit);
+      const before = lo === entry.probe ? entry.before : readOffset(lo);
+      const after = hi === entry.probe ? entry.before : readOffset(hi);
+      if (before !== after) {
+        if (entry.before === before) lo = entry.probe;
+        else hi = entry.probe;
+        while (hi - lo > 1000) {
+          // Probe whole hours first. Most modern transitions fall exactly
+          // on an hour, so test the preceding second before bisecting further.
+          const pivot = floor((lo + (hi - lo) / 2) / hour) * hour;
+          const wholeHour = pivot > lo && hi - lo >= hour;
+          const mid = wholeHour ? pivot : lo + floor((hi - lo) / 2000) * 1000;
+          if (readOffset(mid) === before) lo = mid;
+          else {
+            hi = mid;
+            if (wholeHour && readOffset(mid - 1000) === before) break;
+          }
+        }
+      }
+      entry.before = before;
+      entry.after = after;
+      entry.boundary = hi;
     }
     return t < entry.boundary ? entry.before : entry.after;
   }
@@ -167,6 +202,9 @@
       construct(target, args, newTarget) { return construct(target, argumentsFor(args), newTarget); }
     });
     Object.defineProperty(Intl, name, {...Object.getOwnPropertyDescriptor(Intl, name), value: Wrapped});
+    Object.defineProperty(Original.prototype, 'constructor', {
+      ...Object.getOwnPropertyDescriptor(Original.prototype, 'constructor'), value: Wrapped
+    });
   }
 
   for (const [local, index] of Object.entries({
@@ -321,4 +359,5 @@
   }
   Object.defineProperty(globalThis, key, {value: config, configurable: false, writable: false});
   Object.defineProperty(globalThis, installed, {value: true, configurable: false, writable: false});
+  }
 })(/*FAKETL_CONFIG*/ undefined);

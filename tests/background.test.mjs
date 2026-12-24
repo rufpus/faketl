@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {DEFAULT_SETTINGS, makeRules, makeScript, RULE_ID, SCRIPT_ID} from '../settings.js';
+import {DEFAULT_SETTINGS, makeRules, makeScript, makeGate, RULE_ID, SCRIPT_ID, GATE_ID} from '../settings.js';
 
 const source = readFileSync(new URL('../main.js', import.meta.url), 'utf8');
 const current = {...DEFAULT_SETTINGS};
@@ -14,7 +14,8 @@ async function fixture(t, initial = current) {
   const state = {
     data: {settings: structuredClone(initial)},
     scripts: initial.enabled ? [makeScript(initial, source)] : [],
-    rules: makeRules(initial), writes: 0, badge: '', faults: {}
+    gates: initial.enabled ? [makeGate()] : [],
+    rules: makeRules(initial), writes: 0, badge: '', faults: {}, changes: []
   };
   function check(name) {
     if (state.faults[name]) throw new Error(name);
@@ -27,14 +28,35 @@ async function fixture(t, initial = current) {
   };
   const chrome = {
     runtime,
+    permissions: {onAdded: event('granted')},
     action: {
       async setBadgeText({text}) { check('badge'); state.badge = text; },
       async setBadgeBackgroundColor() {}
     },
     storage: {local: {
       async get() { check('readStorage'); return structuredClone(state.data); },
-      async set(values) { check('save'); Object.assign(state.data, structuredClone(values)); }
+      async set(values) { check('save'); state.changes.push('save'); Object.assign(state.data, structuredClone(values)); }
     }},
+    scripting: {
+      async getRegisteredContentScripts({ids}) {
+        assert.deepEqual(ids, [GATE_ID]);
+        check('readGate');
+        return structuredClone(state.gates);
+      },
+      async registerContentScripts(scripts) {
+        assert.equal(state.gates.length, 0);
+        check('openGate');
+        state.changes.push('openGate');
+        state.gates = structuredClone(scripts);
+      },
+      async unregisterContentScripts({ids}) {
+        assert.deepEqual(ids, [GATE_ID]);
+        assert.equal(state.gates.length, 1);
+        check('closeGate');
+        state.changes.push('closeGate');
+        state.gates = [];
+      }
+    },
     userScripts: {
       async getScripts({ids}) {
         check('permission'); check('readScript');
@@ -45,15 +67,18 @@ async function fixture(t, initial = current) {
         check('permission'); check('unregister');
         assert.deepEqual(ids, [SCRIPT_ID]);
         assert.equal(state.scripts.length, 1);
+        state.changes.push('unregister');
         state.scripts = [];
       },
       async register(scripts) {
         check('permission'); assert.equal(state.scripts.length, 0);
+        state.changes.push('register');
         state.scripts = structuredClone(scripts);
       },
       async update(scripts) {
         check('permission'); check('update');
         assert.equal(state.scripts.length, 1);
+        state.changes.push('update');
         state.scripts = structuredClone(scripts);
       }
     },
@@ -61,6 +86,7 @@ async function fixture(t, initial = current) {
       async getDynamicRules() { check('readRules'); return structuredClone(state.rules); },
       async updateDynamicRules({removeRuleIds, addRules}) {
         state.writes++;
+        state.changes.push('dnr');
         assert.deepEqual(removeRuleIds, [RULE_ID]);
         check('writeRules');
         if (!state.faults.ignoreWrite) state.rules = [
@@ -86,6 +112,7 @@ async function fixture(t, initial = current) {
   });
   state.save = settings => state.send({type: 'save', settings});
   state.status = () => state.send({type: 'status'});
+  state.granted = () => listeners.granted({permissions:['userScripts']});
   await state.restart();
   return state;
 }
@@ -101,10 +128,12 @@ test('revoked userScripts cannot leave an existing DNR rule on or undo the saved
   assert.deepEqual(reply.applied, {script: 'unknown', network: 'off'});
   assert.equal(s.writes, 1);
   assert.deepEqual(s.rules, [{id: 42}]);
+  assert.deepEqual(s.gates, []);
   assert.deepEqual(s.data.settings, off);
   assert.equal(s.badge, '!');
   assert.equal((await s.save(off)).ok, false);
   assert.equal((await s.restart()).ok, false);
+  assert.equal(s.writes, 1);
   assert.deepEqual(s.rules, [{id: 42}]);
   s.faults.permission = false;
   assert.equal((await s.status()).ok, true);
@@ -201,6 +230,100 @@ test('restart repairs interrupted changes, respects legacy pending disable', asy
   assert.equal(s.data.pending, null);
   assert.deepEqual(s.rules, []);
   assert.deepEqual(s.scripts, []);
+});
+
+test('committed off dominates a legacy pending enable and all stale registrations', async t => {
+  const s = await fixture(t);
+  s.data = {settings: {enabled:false}, pending:next, applyError:'obsolete', uiLanguage:'en'};
+  assert.equal((await s.restart()).ok, true);
+  assert.deepEqual(s.data, {settings:off, pending:null, applyError:null, deferred:false, uiLanguage:'en'});
+  assert.deepEqual([s.gates,s.scripts,s.rules],[[],[],[]]);
+  s.changes.length = 0;
+  await s.granted();
+  await s.restart();
+  await s.status();
+  assert.deepEqual(s.changes, []);
+});
+
+test('legacy on profile repairs stale scope, DNR and gate once and only once', async t => {
+  const s = await fixture(t);
+  s.data = {settings:{enabled:true,timeZone:'Europe/Berlin',languages:['de-de']}, pending:current};
+  s.gates[0].persistAcrossSessions = false;
+  s.scripts[0].excludeMatches = ['https://example.org/*'];
+  s.rules = makeRules(next);
+  s.rules[0].condition.requestDomains = ['localhost'];
+  assert.equal((await s.restart()).ok, true);
+  assert.deepEqual(s.data.settings, next);
+  assert.deepEqual(s.gates,[makeGate()]);
+  assert.deepEqual(s.scripts,[makeScript(next,source)]);
+  assert.deepEqual(s.rules,makeRules(next));
+  assert.deepEqual(s.changes,['save','closeGate','unregister','register','dnr','openGate']);
+  s.changes.length = 0;
+  await s.granted();
+  await s.restart();
+  assert.deepEqual(s.changes,[]);
+});
+
+test('deferred edit while revoked closes the gate and restores only the latest profile', async t => {
+  const s = await fixture(t);
+  s.faults.permission = true;
+  const reply = await s.save(next);
+  assert.equal(reply.ok,false);
+  assert.equal(reply.error.code,'partialApply');
+  assert.deepEqual(reply.settings,next);
+  assert.equal(s.data.deferred,true);
+  assert.deepEqual([s.gates,s.rules],[[],[]]);
+  s.changes.length = 0;
+  await s.restart();
+  await s.status();
+  assert.deepEqual(s.changes,[]);
+  s.faults.permission = false;
+  assert.equal((await s.granted()).ok,true);
+  assert.deepEqual(s.changes,['update','dnr','openGate','save']);
+  assert.equal(s.data.deferred,false);
+  assert.deepEqual(s.scripts,[makeScript(next,source)]);
+  assert.deepEqual(s.rules,makeRules(next));
+  assert.deepEqual(s.gates,[makeGate()]);
+  s.changes.length = 0;
+  await s.restart();
+  assert.deepEqual(s.changes,[]);
+});
+
+test('failed re-enable and restored permission never override a requested disable', async t => {
+  const s = await fixture(t);
+  s.faults.permission = true;
+  await s.save(next);
+  await s.save(off);
+  assert.equal((await s.save(next)).ok,false);
+  assert.deepEqual(s.data.settings,off);
+  assert.equal(s.data.deferred,false);
+  s.faults.permission = false;
+  await s.granted();
+  await s.restart();
+  assert.deepEqual([s.gates,s.scripts,s.rules],[[],[],[]]);
+});
+
+test('gate cleanup failures are visible and do not prevent DNR or script removal', async t => {
+  const s = await fixture(t);
+  s.faults.closeGate = true;
+  const report = await s.save(off);
+  assert.equal(report.error.code,'partialDisable');
+  assert.ok(report.error.causes.some(e=>e.code==='gate'));
+  assert.deepEqual([s.scripts,s.rules],[[],[]]);
+  assert.equal(s.badge,'!');
+  s.faults.closeGate = false;
+  assert.equal((await s.restart()).ok,true);
+  assert.deepEqual(s.gates,[]);
+});
+
+test('gate open failure rolls back activation without leaving scripts or DNR', async t => {
+  const s = await fixture(t,off);
+  s.faults.openGate = true;
+  const report = await s.save(next);
+  assert.equal(report.error.code,'rolledBack');
+  assert.ok(report.error.causes.some(e=>e.code==='gate'));
+  assert.deepEqual([s.gates,s.scripts,s.rules],[[],[],[]]);
+  assert.deepEqual(s.data.settings,off);
 });
 
 test('serialized saves, validation, sender checks and badge failure', async t => {

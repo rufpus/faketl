@@ -1,5 +1,12 @@
 export const DEFAULT_SETTINGS = Object.freeze({enabled: true, timeZone: 'UTC', languages: ['en-US', 'en'], siteMode: 'exclude', sites: []});
 export const SCRIPT_ID = 'locale-timezone-main-v1';
+export const GATE_ID = 'faketl-enable-v1';
+export function makeGate() {
+  return {
+    id: GATE_ID, js: ['permit.js'], world: 'MAIN', runAt: 'document_start',
+    allFrames: true, persistAcrossSessions: true, matches: ['http://*/*', 'https://*/*']
+  };
+}
 export const RULE_ID = 1;
 export const CONFIG_KEY = 'locale-timezone/config/v1';
 
