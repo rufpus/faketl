@@ -100,6 +100,8 @@ def browser(build, installed, archive, sha):
         if {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()} - set(bundle.namelist()):
             raise ValueError("Unexpected existing files in extraction directory")
         bundle.extractall(folder)
+    if build in ("win145", "win159"):
+        logged("popup-action.log", ["node", "tests/popup-action.mjs", str(folder)])
     output = logged("chrome.log", ["node", "tests/chrome.mjs", str(folder)])
     for marker, minimum in [("PASS frames ",4), ("PASS native Intl differential",2),
                             ("PASS stale profile restart and idempotent migration enabled=false",1),
