@@ -1,27 +1,47 @@
-# Локальный ZIP-кандидат / Local ZIP candidate
+# FakeTL 2.0.0 · Воспроизводимая сборка / Reproducible build
 
 ## Русский
 
-Запустите из корня проекта с Git и Python 3.11 или новее. Вместо `HEAD` можно указать полный SHA проверяемого коммита. Если ветка сдвинулась, берите SHA из файла `.zip.commit`.
+Нужны Python 3.11+ и исходники проекта. Для сборки из закреплённого коммита нужен Git. Скрипт использует стандартную библиотеку Python. Пакеты не требуют npm, сборщика, доступа к сети или ключей подписи.
+
+### Рабочее дерево
+
+Из корня исходников выполните обе команды. Они подходят и для распакованной копии исходников без каталога .git.
 
 ```sh
-python -m unittest discover -s tests -p "test_*.py"
-python tools/package.py HEAD
-python tools/package.py HEAD --verify
+python tools/package.py --target all
+python tools/package.py --target all --verify
 ```
 
-Сборка читает только объекты выбранного коммита. Изменения в индексе и рабочей папке в архив не попадут. В `dist/` появятся `FakeTL-<версия>-<SHA>.zip`, контрольная сумма `.zip.sha256` и идентификатор исходного коммита `.zip.commit`. Путь можно поменять через `--out каталог` в обеих командах. Повторная сборка перезапишет эти три файла для того же коммита. Режим `--verify` только читает их.
+### Закреплённый коммит
 
-Для старых версий используйте скрипт упаковки из того же коммита. В архиве этой ветки ровно 15 файлов для Chrome. Список задан в `tools/package.py`. Скрипт проверяет основные поля манифеста, разрешения и точку внедрения, сверяет пути и байты файлов с Git, а также сравнивает ZIP с повторной сборкой и проверяет оба сопроводительных файла. Даты, порядок, права и метод хранения без сжатия фиксированы. SHA-256 помогает заметить изменения, но не подтверждает авторство.
+В чистой копии нужной ревизии выполните команды ниже. Вместо HEAD можно указать полный SHA. В этом режиме скрипт читает Git-объекты. Локальные изменения в архивы не попадут.
 
-После проверки распакуйте ZIP в пустую папку. В Chrome 145+ откройте `chrome://extensions`, включите режим разработчика и нажмите «Загрузить распакованное расширение». Выберите папку с `manifest.json`. В карточке FakeTL откройте «Подробнее», включите «Разрешить пользовательские скрипты», сохраните профиль и перезагрузите страницу для проверки. Скрипт сборки ничего не публикует.
+```sh
+python tools/package.py HEAD --target all --out dist/pinned
+python tools/package.py HEAD --target all --out dist/pinned --verify
+```
+
+Для одного пакета замените `all` на `chromium` или `firefox` в обеих командах. Укажите одинаковый каталог вывода. Повторная сборка перезаписывает одноимённые файлы. Режим `--verify` только проверяет уже существующие файлы.
+
+| Цель / Target | Пакет / Package | Файлов / Files |
+| --- | --- | ---: |
+| chromium | FakeTL-2.0.0-chromium.zip | 24 |
+| firefox | FakeTL-2.0.0-firefox.xpi | 23 |
+
+Рядом с каждым архивом создаются `.sha256` и `.commit`. Последний содержит `worktree` либо SHA исходного коммита. Список файлов задан в [tools/package.py](../tools/package.py). Манифест Firefox попадает в корень XPI. Фиксированы порядок, временные метки, права, LF для текста и хранение без сжатия. Проверяются манифесты, список путей, содержимое, байты повторной сборки и оба сопроводительных файла. Хеши [кандидата](stage-10.md) относятся к неподписанным архивам. Подписанный XPI будет иметь другой хеш.
 
 ## English
 
-From the repository root, run the three commands above with Git and Python 3.11 or later. Replace `HEAD` with a full commit SHA to pin the build. If the branch has moved, use the SHA in `.zip.commit`.
+### Reproduce the unsigned Firefox XPI
 
-The builder reads only committed Git objects. Staged and working tree changes are excluded. It writes `FakeTL-<version>-<SHA>.zip`, a `.zip.sha256` checksum and a `.zip.commit` source ID to `dist/`. Pass `--out directory` to both commands to change the destination. Rebuilding the same commit overwrites these three files. Use `--verify` for read-only verification.
+Use Python 3.11+ in the root of the supplied source tree. No downloads, npm dependencies, bundling or signing keys are needed. To build just Firefox from the submitted sources, including an extracted source archive without Git, run the following commands.
 
-Use the builder from the same commit when packaging older versions. This branch’s allowlist in `tools/package.py` contains exactly 15 Chrome runtime files. The builder checks core manifest fields, permissions and the injection entry point. It compares paths and bytes with Git, compares the ZIP with a fresh build and checks both companion files. Entry times, ordering and permissions are fixed and entries are stored without compression. SHA-256 detects changes but does not authenticate the author.
+```sh
+python tools/package.py --target firefox
+python tools/package.py --target firefox --verify
+```
 
-Extract the verified ZIP into an empty directory. In Chrome 145+, open `chrome://extensions`, enable Developer mode, choose **Load unpacked** and select the directory containing `manifest.json`. Open FakeTL’s **Details**, enable **Allow user scripts**, save the profile and reload the page you want to check. The builder never publishes anything.
+The output is `dist/FakeTL-2.0.0-firefox.xpi`. Compare its SHA-256 to the [unsigned candidate](stage-10.md). For Chromium or both packages, use `--target chromium` or `--target all`. Supply the same source, target and output directory to both commands. Rebuilding overwrites matching files. Verification is read-only.
+
+With Git, use the HEAD commands above from a checkout of the reviewed revision. Replace HEAD with a full commit SHA to select Git blobs explicitly. Each archive has a `.sha256` checksum and a `.commit` file containing the commit ID or `worktree`. The [packager](../tools/package.py) uses explicit file lists, fixed ordering, timestamps and modes, LF text and uncompressed ZIP entries. It checks the target manifest, entry names, bytes, a fresh in-memory rebuild and both companion files. Compare unsigned packages before signing. A Mozilla signature changes the XPI digest.

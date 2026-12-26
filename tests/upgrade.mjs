@@ -1,4 +1,4 @@
-// Usage: CHROME_PATH=... node tests/upgrade.mjs <released 1.3.0 ZIP> <verified candidate ZIP>
+// Usage: CHROME_PATH=... node tests/upgrade.mjs <released ZIP> <verified candidate ZIP>
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -8,21 +8,27 @@ import {dirname,join,resolve} from 'node:path';
 import {once} from 'node:events';
 import {createServer} from 'node:http';
 import {chromium} from 'playwright-core';
-import {makeScript} from '../settings.js';
+import {makeScript} from '../platform/chromium/page.js';
 
 const [oldZip,newZip] = process.argv.slice(2).map(s=>resolve(s));
 const hash = async file=>createHash('sha256').update(await readFile(file)).digest('hex');
 const previous = await hash(oldZip);
-assert.equal(previous,'194e3b39e9d6214dcd43f5b998af826c086e74732c97a301b0ad85d19ba7d77c');
+const releases = {
+  '1.3.0':'194e3b39e9d6214dcd43f5b998af826c086e74732c97a301b0ad85d19ba7d77c',
+  '1.3.1':'3eafca6dca0894e01bf33bcf17983132ea65ebf97e3a511bb6f5bae13469f226'
+};
+const from = Object.keys(releases).find(v=>releases[v]===previous);
+assert.ok(from,'Unknown release SHA-256');
+const oldGate = from === '1.3.1';
 const candidate = await hash(newZip);
 assert.equal(candidate,(await readFile(newZip+'.sha256','utf8')).split(/\s/)[0]);
 const sha = (await readFile(newZip+'.commit','utf8')).trim();
 assert.match(sha,/^[a-f0-9]{40}$/);
-execFileSync('python',['tools/package.py',sha,'--out',dirname(newZip),'--verify']);
+execFileSync('python',['tools/package.py',sha,'--target','chromium','--out',dirname(newZip),'--verify']);
 const targetVersion=JSON.parse(execFileSync('git',['show',sha+':manifest.json'],{encoding:'utf8'})).version;
-assert.notEqual(targetVersion,'1.3.0','Expected a new extension version');
+assert.equal(targetVersion,'2.0.0');
 const headless = process.env.HEADED !== '1';
-const report = {sha,previous,candidate,os:[version(),release()],headless,cases:[]};
+const report = {sha,from,previous,candidate,os:[version(),release()],headless,cases:[]};
 const server = createServer((req,res)=>{
   res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'});
   res.end('<script>window.snapshot=[navigator.language,Intl.DateTimeFormat().resolvedOptions().timeZone,'+
@@ -93,23 +99,31 @@ async function scenario(enabled,revoked){
     const state=await popup.evaluate(async access=>{
       const scripts=access ? await chrome.userScripts.getScripts():null;
       return {version:chrome.runtime.getManifest().version,
-        saved:(await chrome.storage.local.get('settings')).settings,
+        storage:await chrome.storage.local.get(null),lang:document.documentElement.lang,
         scripting:await chrome.permissions.contains({permissions:['scripting']}),
         declared:chrome.runtime.getManifest().permissions.includes('scripting'),
         gates:chrome.scripting ? await chrome.scripting.getRegisteredContentScripts():[],
         scripts:scripts?.map(s=>s.id)??null,code:scripts?.[0]?.js[0].code,
         rules:await chrome.declarativeNetRequest.getDynamicRules()};
     },access);
-    assert.equal(state.version,updated?targetVersion:'1.3.0');
-    assert.equal(state.declared,updated);
-    assert.equal(state.scripting,updated);
-    assert.deepEqual(state.saved,expected);
+    assert.equal(state.version,updated?targetVersion:from);
+    assert.equal(state.declared,updated || oldGate);
+    assert.equal(state.scripting,updated || oldGate);
+    assert.deepEqual(state.storage.settings,expected);
+    assert.equal(state.lang,'en');
+    assert.equal(state.storage.uiLanguage,'en');
+    if(updated && (access || !enabled)) {
+      assert.equal(state.storage.schemaVersion,2);
+      assert.equal(state.storage.pending,null);
+      assert.equal(state.storage.applyError,null);
+      assert.equal(state.storage.deferred,false);
+    } else assert.equal(state.storage.schemaVersion,undefined);
     if(access){
       assert.deepEqual(state.scripts,enabled?['locale-timezone-main-v1']:[]);
       if(enabled)assert.equal(state.code,makeScript(expected,await readFile(join(dir,'main.js'),'utf8')).js[0].code);
     }
     delete state.code;
-    assert.deepEqual(state.gates.map(g=>g.id),updated&&enabled&&access?['faketl-enable-v1']:[]);
+    assert.deepEqual(state.gates.map(g=>g.id),enabled && (updated ? access : oldGate) ?['faketl-enable-v1']:[]);
     assert.deepEqual(state.rules.map(r=>r.id),enabled?[1]:[]);
     if(enabled){
       assert.deepEqual(state.rules[0].condition.excludedTopDomains,['localhost']);
@@ -129,6 +143,8 @@ async function scenario(enabled,revoked){
     await launch();
     await permit(true);
     await open();
+    await popup.locator('[data-ui-language="en"]').click();
+    await popup.waitForFunction(()=>document.documentElement.lang==='en');
     assert((await request({...desired,enabled:false})).ok);
     log.original=await read('127.0.0.1');
     assert.notEqual(log.original[1],desired.timeZone);
@@ -144,10 +160,10 @@ async function scenario(enabled,revoked){
     await toggle.waitFor();
     // Chrome can transiently report DISABLED while the same ID is reloading.
     // Wait only for that transition. A completed but disabled extension must fail.
-    await manager.waitForFunction(async id=>{
+    await manager.waitForFunction(async ([id,version])=>{
       const item=(await chrome.developerPrivate.getExtensionsInfo()).find(x=>x.id===id);
-      return item && !item.disableReasons.reloading;
-    },id);
+      return item?.version===version && !item.disableReasons.reloading;
+    },[id,targetVersion]);
     log.afterReload=await details();
     console.log('Reload',log.afterReload[0].state);
     assert.equal(log.afterReload[0].state,'ENABLED');
@@ -155,7 +171,14 @@ async function scenario(enabled,revoked){
     if(!enabled)assert.deepEqual(log.firstNavigation,log.original);
     await open();
     await verify('updated',true,!revoked);
+    await open();
+    await verify('reopened',true,!revoked);
+    assert.deepEqual(log.events.at(-1).state.storage,log.events.at(-2).state.storage);
     if(revoked){
+      await ctx.close();
+      await launch();
+      await open();
+      await verify('revokedRestart',true,false);
       await permit(true);
       await open();
       await verify('restored',true,true);
@@ -166,6 +189,11 @@ async function scenario(enabled,revoked){
     if(!enabled)assert.deepEqual(log.firstAfterRestart,log.original);
     await open();
     await verify('restart',true,true);
+  }catch(error){
+    await mkdir('dist/diagnostics',{recursive:true});
+    for(const [i,page] of (ctx?.pages()||[]).entries())
+      await page.screenshot({path:'dist/diagnostics/upgrade-'+from+'-'+i+'.png',timeout:2500}).catch(()=>{});
+    throw error;
   }finally{
     await ctx?.close();
     await rm(base,{recursive:true,force:true,maxRetries:5});
@@ -179,5 +207,5 @@ try{
 } finally {
   server.close();
   await mkdir('dist/upgrade',{recursive:true});
-  await writeFile('dist/upgrade/'+sha+'-'+report.chrome+'-'+(headless?'headless':'headed')+'.json',JSON.stringify(report,null,2));
+  await writeFile('dist/upgrade/'+sha+'-'+from+'-'+report.chrome+'-'+(headless?'headless':'headed')+'.json',JSON.stringify(report,null,2));
 }

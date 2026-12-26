@@ -6,7 +6,7 @@ const profile = {timeZone: 'America/New_York', languages: ['tr-TR', 'tr']};
 
 // Run once in a document loaded with both extension registrations removed.
 // Only the native reference receives explicit substitutes for absent defaults.
-function intlCases(reference) {
+export function intlCases(reference) {
   const cases = {};
   const samples = [-8640000000000000, -1, 0, 8640000000000000];
   for (const instant of ['2026-03-08T07:00Z', '2026-11-01T06:00Z']) {
@@ -105,9 +105,11 @@ function snapshot() {
 
 function fixture() {
   const server = createServer((req, res) => {
-    const cross = 'http://localhost:' + server.address().port;
-    const same = 'http://127.0.0.1:' + server.address().port;
+    // A late request on an existing socket can outlive server.close().
+    const cross = 'http://localhost:' + req.socket.localPort;
+    const same = 'http://127.0.0.1:' + req.socket.localPort;
     const children = {
+      '/hidden': `<iframe name="masked" referrerpolicy="no-referrer" src="${cross}/outer"></iframe>`,
       '/': `<iframe name="same" src="/child"></iframe>
             <iframe name="cross" src="${cross}/outer"></iframe>
             <iframe name="blank" src="about:blank"></iframe>
@@ -231,7 +233,19 @@ export async function checkIntlFrames({ctx, verified, utc}) {
       await page.goto(host);
       await checkTree(page,host,cross,active ? expected : native,active ? 'tr-TR,tr;q=0.9' : originalHeader);
       console.log('PASS frames',siteMode,entry,active ? 'patched' : 'native');
+      await page.goto(host+'/hidden');
+      for (const name of ['masked','nested']) {
+        const frame = page.frame({name});
+        const {origins,header,early} = await frame.evaluate(() => ({
+          origins:[...location.ancestorOrigins],header:window.header,early:window.early
+        }));
+        console.log('no-referrer',siteMode,entry,name,JSON.stringify(origins),early.language,header);
+        assert.equal(header,active ? 'tr-TR,tr;q=0.9' : originalHeader);
+        const known = origins.at(-1) === host;
+        assert.deepEqual(early,known && active ? expected : native);
+      }
       if (siteMode === 'include' && active) {
+        await page.goto(host);
         for (const frame of [page.mainFrame(),page.frame({name:'cross'})]) {
           const actual = await frame.evaluate(intlCases,null);
           for (const [key,value] of Object.entries(oracle)) {

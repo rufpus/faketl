@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {DEFAULT_SETTINGS, makeRules, makeScript, makeGate, RULE_ID, SCRIPT_ID, GATE_ID} from '../settings.js';
+import {DEFAULT_SETTINGS} from '../settings.js';
+import {makeScript, makeGate, SCRIPT_ID, GATE_ID} from '../platform/chromium/page.js';
+import {makeRules, RULE_ID} from '../platform/chromium/network.js';
 
 const source = readFileSync(new URL('../main.js', import.meta.url), 'utf8');
 const current = {...DEFAULT_SETTINGS};
@@ -12,7 +14,7 @@ let worker = 0;
 // Real module, simulated Chrome APIs. Registrations and storage outlive a worker.
 async function fixture(t, initial = current) {
   const state = {
-    data: {settings: structuredClone(initial)},
+    data: {schemaVersion:2, settings: structuredClone(initial)},
     scripts: initial.enabled ? [makeScript(initial, source)] : [],
     gates: initial.enabled ? [makeGate()] : [],
     rules: makeRules(initial), writes: 0, badge: '', faults: {}, changes: []
@@ -236,7 +238,7 @@ test('committed off dominates a legacy pending enable and all stale registration
   const s = await fixture(t);
   s.data = {settings: {enabled:false}, pending:next, applyError:'obsolete', uiLanguage:'en'};
   assert.equal((await s.restart()).ok, true);
-  assert.deepEqual(s.data, {settings:off, pending:null, applyError:null, deferred:false, uiLanguage:'en'});
+  assert.deepEqual(s.data, {schemaVersion:2,settings:off, pending:null, applyError:null, deferred:false, uiLanguage:'en'});
   assert.deepEqual([s.gates,s.scripts,s.rules],[[],[],[]]);
   s.changes.length = 0;
   await s.granted();
@@ -257,7 +259,7 @@ test('legacy on profile repairs stale scope, DNR and gate once and only once', a
   assert.deepEqual(s.gates,[makeGate()]);
   assert.deepEqual(s.scripts,[makeScript(next,source)]);
   assert.deepEqual(s.rules,makeRules(next));
-  assert.deepEqual(s.changes,['save','closeGate','unregister','register','dnr','openGate']);
+  assert.deepEqual(s.changes,['closeGate','unregister','register','dnr','openGate','save']);
   s.changes.length = 0;
   await s.granted();
   await s.restart();

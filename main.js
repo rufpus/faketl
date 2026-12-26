@@ -1,4 +1,4 @@
-((injectedConfig) => {
+((injectedConfig, activate) => {
   'use strict';
   const key = Symbol.for('locale-timezone/config/v1');
   const installed = Symbol.for('locale-timezone/installed/v1');
@@ -14,13 +14,17 @@
     }
   }
   if (!config?.enabled) return;
-  // Match the top-level site, including cross-origin iframes. ancestorOrigins
-  // is synchronous and independent of document.referrer/referrer policies.
-  let siteHost = config.siteHost || '';
+  // A referrer policy may mask the last origin. A child URL is never
+  // evidence of the top site. Only related documents inherit a known host.
+  let siteHost = injectedConfig ? '' : config.siteHost || '';
   try {
     const origins = location.ancestorOrigins;
-    if (origins?.length) siteHost = new URL(origins[origins.length - 1]).hostname;
-    else if (/^https?:$/.test(location.protocol)) siteHost = location.hostname;
+    if (origins?.length) {
+      const topURL = new URL(origins[origins.length - 1]);
+      siteHost = /^https?:$/.test(topURL.protocol) ? topURL.hostname : '';
+    } else if (globalThis === globalThis.top && /^https?:$/.test(location.protocol)) {
+      siteHost = location.hostname;
+    }
   } catch { siteHost = ''; }
   siteHost = siteHost.toLowerCase().replace(/\.$/, '');
   const sites = config.sites || [];
@@ -32,18 +36,8 @@
   // The allow/exception list stays inside this synchronous function invocation.
   config = Object.freeze({enabled: true, timeZone: config.timeZone, languages: Object.freeze([...config.languages]), siteHost});
 
-  if (injectedConfig) {
-    const permit = Symbol.for('faketl/permit/v1');
-    if (globalThis[permit] !== true) {
-      Object.defineProperty(globalThis, permit, {value: install, configurable: true});
-      document.addEventListener('readystatechange', () => {
-        if (globalThis[permit] === install) delete globalThis[permit];
-      }, {once: true});
-      return;
-    }
-    delete globalThis[permit];
-  }
-  install();
+  if (activate) activate(install);
+  else install();
   function install() {
   if (globalThis[installed]) return;
   const NativeDate = Date;
@@ -67,6 +61,8 @@
   const limit = 8640000000000000;
   const hour = 3600000;
   const dayMs = 86400000;
+  const subminute = /*FAKETL_SUBMINUTE*/ false;
+  const nativeZone = subminute && new NativeDTF().resolvedOptions().timeZone === config.timeZone;
   const isUTC = config.timeZone === 'UTC';
   const {floor, trunc, abs, min, max} = Math;
   const finite = Number.isFinite;
@@ -220,7 +216,7 @@
   replaceMethod(dp, 'getYear', method(date => localFields(time(date))[0] - 1900));
   replaceMethod(dp, 'getTimezoneOffset', method(date => {
     const t = time(date);
-    const minutes = trunc(-offsetAt(t) / 60000);
+    const minutes = subminute ? -offsetAt(t) / 60000 : trunc(-offsetAt(t) / 60000);
     return minutes === 0 ? 0 : minutes; // V8 returns integer minutes and positive zero.
   }));
 
@@ -235,6 +231,7 @@
   }
   function timeString(t) {
     if (!Number.isFinite(t)) return 'Invalid Date';
+    if (nativeZone) return call('toTimeString', new NativeDate(t));
     const w = localFields(t);
     const offset = offsetAt(t) / 60000;
     const absolute = Math.abs(offset);
@@ -352,12 +349,15 @@
   for (const [name, value] of [['language', config.languages[0]], ['languages', config.languages]]) {
     const proto = Navigator.prototype;
     const descriptor = Object.getOwnPropertyDescriptor(proto, name);
-    if (descriptor?.get) Object.defineProperty(proto, name, {...descriptor, get() {
-      apply(descriptor.get, this, []); // Keep the original illegal-receiver check.
+    if (!descriptor?.get) continue;
+    const getter = method(receiver => {
+      apply(descriptor.get, receiver, []); // Keep the original illegal-receiver check.
       return value;
-    }});
+    });
+    Object.defineProperty(getter, 'name', {value: descriptor.get.name, configurable: true});
+    Object.defineProperty(proto, name, {...descriptor, get: getter});
   }
   Object.defineProperty(globalThis, key, {value: config, configurable: false, writable: false});
   Object.defineProperty(globalThis, installed, {value: true, configurable: false, writable: false});
   }
-})(/*FAKETL_CONFIG*/ undefined);
+})(/*FAKETL_CONFIG*/ undefined, /*FAKETL_ACTIVATE*/ null);
