@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {realm} from './realm.mjs';
-import {DEFAULT_SETTINGS, normalizeSettings, siteApplies, makeRules} from '../settings.js';
+import {readFileSync} from 'node:fs';
+import {makeScript} from '../platform/chromium/page.js';
+import {DEFAULT_SETTINGS, normalizeSettings, siteApplies} from '../settings.js';
+import {makeRules} from '../platform/chromium/network.js';
 
 for (const siteMode of ['include','exclude']) {
   test(siteMode+' domain contract: popup, MAIN in page + nested iframe, DNR', () => {
@@ -31,5 +34,38 @@ for (const siteMode of ['include','exclude']) {
 }
 test('unknown top origin with configured scope does not install MAIN', () => {
   const run = realm({sites:['other.com']},{ancestorOrigins:['null']});
+  assert.equal(run('navigator.language'),'original');
+});
+
+test('a child must never substitute its own hostname for a missing top origin', () => {
+  for (const ancestorOrigins of [undefined, [], ['null'], ['file:///tmp'], ['invalid']]) {
+    for (const siteMode of ['include','exclude']) {
+      const sites = [siteMode === 'include' ? 'example.com' : 'other.com'];
+      const run = realm({siteMode,sites},{ancestorOrigins},undefined,false,true);
+      assert.equal(run('navigator.language'),'original');
+    }
+  }
+});
+
+test('Chromium waits for either gate order, expires pending installs and installs only once', () => {
+  const source = readFileSync(new URL('../main.js',import.meta.url),'utf8');
+  const permit = readFileSync(new URL('../permit.js',import.meta.url),'utf8');
+  const code = makeScript(DEFAULT_SETTINGS,source).js[0].code;
+  for (const first of [true,false]) {
+    const run = realm(null);
+    run('globalThis.document={addEventListener(_,f){globalThis.expire=f}}');
+    run(first ? permit : code);
+    assert.equal(run('navigator.language'),'original');
+    run(first ? code : permit);
+    assert.equal(run('navigator.language'),'en-US');
+    const date = run('Date');
+    run(code);
+    assert.equal(run('Date'),date);
+  }
+  const run = realm(null);
+  run('globalThis.document={addEventListener(_,f){globalThis.expire=f}}');
+  run(code);
+  run('expire()');
+  run(permit);
   assert.equal(run('navigator.language'),'original');
 });

@@ -1,13 +1,4 @@
 export const DEFAULT_SETTINGS = Object.freeze({enabled: true, timeZone: 'UTC', languages: ['en-US', 'en'], siteMode: 'exclude', sites: []});
-export const SCRIPT_ID = 'locale-timezone-main-v1';
-export const GATE_ID = 'faketl-enable-v1';
-export function makeGate() {
-  return {
-    id: GATE_ID, js: ['permit.js'], world: 'MAIN', runAt: 'document_start',
-    allFrames: true, persistAcrossSessions: true, matches: ['http://*/*', 'https://*/*']
-  };
-}
-export const RULE_ID = 1;
 export const CONFIG_KEY = 'locale-timezone/config/v1';
 
 function settingsError(Type, code, detail = '') {
@@ -64,28 +55,4 @@ export function normalizeSettings(input) {
 
 export function acceptLanguage(languages) {
   return languages.map((x, i) => i === 0 ? x : `${x};q=${(1 - i / 10).toFixed(1)}`).join(',');
-}
-
-export function makeScript(settings, packagedSource) {
-  // Only canonical, validated JSON is interpolated; never user-provided source code.
-  const json = JSON.stringify(settings).replace(/</g, '\\u003c');
-  const marker = '/*FAKETL_CONFIG*/ undefined';
-  if (!packagedSource.includes(marker)) throw settingsError(Error, 'readSource');
-  return {
-    id: SCRIPT_ID, matches: ['http://*/*', 'https://*/*'], allFrames: true,
-    runAt: 'document_start', world: 'MAIN',
-    js: [{code: packagedSource.replace(marker, json)}]
-  };
-}
-
-export function makeRules(settings) {
-  if (!settings.enabled || (settings.siteMode === 'include' && !(settings.sites || []).length)) return [];
-  const domains = settings.sites || [];
-  const scope = domains.length ? {[settings.siteMode === 'include' ? 'topDomains' : 'excludedTopDomains']: domains} : {};
-  return [{
-    id: RULE_ID, priority: 1,
-    action: {type: 'modifyHeaders', requestHeaders: [{header: 'accept-language', operation: 'set', value: acceptLanguage(settings.languages)}]},
-    // All supported HTTP(S) resource types, including main/sub_frame and other.
-    condition: {regexFilter: '^https?://', resourceTypes: ['main_frame', 'sub_frame', 'stylesheet', 'script', 'image', 'font', 'object', 'xmlhttprequest', 'ping', 'csp_report', 'media', 'websocket', 'webtransport', 'webbundle', 'other'], ...scope}
-  }];
 }
