@@ -1,7 +1,7 @@
 :root { color-scheme: light; font: 13px/1.45 "Segoe UI", system-ui, sans-serif; color: #35434b; background: #f6f4f9; }
 * { box-sizing: border-box; }
 /* The action popup sizes its initial viewport from the document itself. */
-html, body { width: 400px; min-width: 400px; }
+html, body { width: 400px; min-width: 400px; max-width: 400px; }
 body { min-height: 500px; height: 600px; max-height: 100vh; margin: 0; padding: 16px 16px 10px; display: flex; flex-direction: column; gap: 10px; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
@@ -57,7 +57,7 @@ footer { flex-shrink: 0; }
 .secondary:hover { background: #e2ddeb; }
 #message { margin: 0 0 7px; font-size: 12px; overflow-wrap: anywhere; max-height: 90px; overflow: auto; }
 #message:empty { display: none; }
-#active.error { max-height: 6lh; overflow-y: auto; scrollbar-width: thin; }
+#active.error { max-height: min(6lh, 18vh); overflow-y: auto; scrollbar-width: thin; }
 #message.error, #active.error { color: #a14e59; }
 .active-card:has(.error) .status-dot { background: #a14e59; }
 #message.success { color: #587e68; }

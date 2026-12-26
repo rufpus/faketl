@@ -90,6 +90,13 @@ export function intlCases(reference) {
     const formatter = new C(defaults, name === 'DisplayNames' ? {type:'region'} : {});
     cases[name + ' constructor identity'] = [formatter instanceof C, formatter.constructor === C];
   }
+  // Compare local round trips in each realm's own zone, away from DST folds.
+  cases['en-US local timestamp round trip'] = [3, 9, 17].map(hour => {
+    const d = new Date(Date.UTC(2026, 11, 26, hour, 51, 38));
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const text = d.toLocaleString('en-US', {timeZone});
+    return [new Date(text) - d, Date.parse(text) - d];
+  });
   return cases;
 }
 

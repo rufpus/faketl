@@ -275,9 +275,13 @@
 
   function parseString(string) {
     // ECMAScript ISO date-time without an offset is local; date-only is UTC.
-    // Legacy, implementation-dependent formats intentionally retain native parsing.
     if (/^(?:\d{4}|[+-]\d{6})(?:-\d{2}(?:-\d{2})?)?T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(string)) {
       return fromWall(apply(parse, NativeDate, [string + 'Z']));
+    }
+    // Libraries reparse the zone-less output of toLocaleString('en-US').
+    // Parse wall fields without the host zone, then apply the profile once.
+    if (/^\d{1,2}\/\d{1,2}\/\d{4}, \d{1,2}:\d{2}:\d{2}[ \u202f\u00a0][AP]M$/.test(string)) {
+      return fromWall(apply(parse, NativeDate, [string + ' GMT']));
     }
     return apply(parse, NativeDate, [string]);
   }
