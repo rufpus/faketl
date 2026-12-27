@@ -1,3 +1,21 @@
+# FakeTL 2.0.0 · Beta / RC
+
+## Русский · не опубликовано
+
+- Добавлена поддержка настольного Firefox 153 ESR+ (MV2). Для Chromium 145+ сохранён MV3. Edge 159 прошёл короткую проверку на Windows. Поддержка производных браузеров экспериментальная.
+- Общий профиль управляет языками, часовым поясом, списком сайтов и заголовком Accept-Language. При обновлении с 1.x сохраняются настройки, язык интерфейса и выключенное состояние. Приоритет имеет незавершённое отключение.
+- В popup на русском и английском раздельно показаны состояния скрипта и сети при ошибках. Добавлены предупреждения о восстановлении профиля и ограничениях Firefox. Подсказка OFF для Chromium теперь не называет конкретный браузер.
+- ZIP и неподписанный XPI собираются раздельно. Добавлены воспроизводимая проверка обоих архивов и единая проверка CI.
+- [Известные ограничения](docs/compatibility.md) включают восстановление вкладок, скрытый верхний origin, временную установку Stable и задержки на больших сериях разреженных дат. Оптимизация дат отложена до 2.0.1 или 2.1.0.
+
+## English · unreleased
+
+- Added desktop Firefox 153 ESR+ support using MV2. Chromium 145+ retains MV3. Edge 159 passed a Windows smoke test. Browser derivatives remain experimental.
+- One profile controls languages, time zone, site lists and Accept-Language. Upgrades from 1.x preserve settings, interface language and the off state. A pending disable takes priority.
+- The Russian and English popup distinguishes page script and network errors and explains recovery and Firefox limitations. The Chromium OFF hint now uses browser-neutral wording.
+- Separate Chromium ZIP and unsigned Firefox XPI builds include reproducibility checks and a single required CI gate.
+- [Known limitations](docs/compatibility.md) include restored tabs, hidden top origins, temporary installation on Stable and slow synchronous processing of large sparse date series. Date optimization is deferred to 2.0.1 or 2.1.0.
+
 # FakeTL 1.3.1
 
 ## Русский

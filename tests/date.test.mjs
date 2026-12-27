@@ -17,6 +17,30 @@ function compare(timeZone, expression) {
   }
 }
 
+test('en-US local round trip does not add Tokyo minus Moscow a second time', () => {
+  const previous = process.env.TZ;
+  try {
+    process.env.TZ = 'Europe/Moscow';
+    const run = realm({timeZone:'Asia/Tokyo', languages:['en-US']});
+    const values = run('(' + function () {
+      const d = new Date('2026-12-26T09:51:38Z');
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const text = d.toLocaleString('en-US', {timeZone});
+      const local = new Date(text);
+      const minutes = -d.getTimezoneOffset() + Math.round((local - d) / 60000);
+      return [minutes, local.toJSON(), Date.parse(text), local.getDate(), local.getHours(),
+        new Date('12/26/2026, 6:51:38 PM GMT').toJSON(),
+        new Date('12/26/2026, 12:00:00 AM').toJSON(),
+        new Date('12/26/2026, 12:00:00 PM').toJSON()];
+    } + ')()');
+    assert.deepEqual([...values], [540,'2026-12-26T09:51:38.000Z',Date.UTC(2026,11,26,9,51,38),26,18,
+      '2026-12-26T18:51:38.000Z','2026-12-25T15:00:00.000Z','2026-12-26T03:00:00.000Z']);
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});
+
 test('Date ToPrimitive: read once, ordered calls, receiver, default hint and abrupt completion', () => {
   compare('UTC', `(() => {
     const trace=[], sentinel=new RangeError('sentinel');

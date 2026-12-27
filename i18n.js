@@ -1,5 +1,24 @@
 const messages = {
   ru: {
+    profileOn: 'Подмена включена', profileOff: 'Подмена выключена', attention: 'Требуется проверка',
+    limits: 'Ограничения Firefox',
+    firefoxFrame: 'Если во вложенном iframe с referrerpolicy="no-referrer" скрыт origin верхней страницы, JS сохраняет исходные значения, а сеть может изменить Accept-Language.',
+    temporary: 'Временная установка до перезапуска Firefox.',
+    installHint: 'Если расширение установлено временно, после перезапуска загрузите его снова.',
+    nativeScript: 'Без доступа к userScripts значения JS остаются исходными. При включённом профиле заголовок Accept-Language может по-прежнему меняться.',
+    damagedProfile: 'Профиль повреждён. Подмена отключена для защиты данных. Проверьте настройки и сохраните профиль.',
+    unsupportedSchema: 'Неизвестная версия данных (schemaVersion). Обновите FakeTL. Сохранение заблокировано.',
+    offWrite: 'Не удалось сохранить отключение. После перезапуска подмена может включиться снова. Повторите сохранение.',
+    migrationFailed: 'Не удалось завершить перенос настроек. Проверьте хранилище и снова откройте FakeTL.',
+    incomplete: 'Фон вернул неполные данные. Откройте FakeTL снова.',
+    checkStatus: 'Проверьте состояние профиля вверху формы.',
+
+    state_registered: 'зарегистрирован',
+    firefoxRegistered: 'Скрипт зарегистрирован. Перезагрузите вкладки.',
+    firefoxDisabled: 'Подмена выключена. Перезагрузите страницы для возврата исходных значений Firefox.',
+    firefoxPermissions: 'Проверьте разрешения FakeTL для сайтов и сетевых запросов в Firefox.',
+    firefoxPage: 'Не удалось изменить регистрацию скрипта Firefox.',
+    firefoxRestore: 'При запуске Firefox вкладка может открыться раньше профиля. Если язык или время не изменились, перезагрузите вкладку.',
     interfaceLanguage: 'Интерфейс', interfaceLanguageAria: 'Язык интерфейса', enabled: 'Подмена данных',
     timeZone: 'Часовой пояс', zoneSearch: 'Найти город или часовой пояс…',
     zoneInfo: 'Сейчас {offset}. У региональных зон смещение зависит от даты. UTC всегда +0.',
@@ -7,10 +26,10 @@ const messages = {
     languagesPlaceholder: 'Например: en, de-DE', languageHint: 'Теги BCP 47: en-US, ru-RU. Основной язык — первый в списке. До 10 языков.',
     save: 'Сохранить', active: 'Сохранённый профиль', checking: 'Проверка…', applying: 'Применение…',
     saved: 'Настройки сохранены и проверены. Перезагрузите открытые страницы.',
-    disabled: 'Подмена выключена. После перезагрузки — исходные значения Chrome.',
+    disabled: 'Подмена выключена. Перезагрузите страницы, чтобы вернуть исходные значения браузера.',
     unconfirmed: 'Применение не подтверждено.', reloadNote: 'После изменения настроек перезагрузите открытые страницы.',
     reload: 'Перезагрузить', noResponse: 'Нет ответа от фонового обработчика.', noTab: 'Не найдена текущая вкладка.',
-    uiSaved: 'Язык интерфейса сохранён. Настройки сайтов не изменились.', uiSaveFailed: 'Не удалось сохранить язык интерфейса: {error}',
+    uiSaved: 'Язык интерфейса сохранён. Настройки сайтов не изменились.', uiSaveFailed: 'Не удалось сохранить язык интерфейса. Повторите попытку.',
     settingsTabs: 'Разделы настроек', profileTab: 'Язык и время', sitesTab: 'Сайты',
     on: 'Выбрано: включить', off: 'Выбрано: выключить', unsaved: 'Есть изменения. Нажмите «Сохранить».',
     draftKept: 'Подмена выключена. Некорректные поля остались в черновике. Перезагрузите открытые страницы.',
@@ -42,6 +61,25 @@ const messages = {
     scopeAll: 'Все доступные сайты', scopeExclude: 'Все сайты, кроме исключений: {count}', scopeInclude: 'Только сайты из списка: {count}'
   },
   en: {
+    profileOn: 'Spoofing on', profileOff: 'Spoofing off', attention: 'Check profile',
+    limits: 'Firefox limitations',
+    firefoxFrame: 'In a nested iframe with referrerpolicy="no-referrer", Firefox may hide the top page origin. JS then keeps native values, but the network API may still change Accept-Language.',
+    temporary: 'This temporary Firefox installation lasts until you restart the browser.',
+    installHint: 'If installed temporarily, load the extension again after restarting Firefox.',
+    nativeScript: 'Without userScripts access, JS keeps native values. With an active profile, Accept-Language may still change.',
+    damagedProfile: 'The profile was damaged. Spoofing was turned off as a precaution. Review and save your settings.',
+    unsupportedSchema: 'Unknown data version (schemaVersion). Update FakeTL. Saving is blocked.',
+    offWrite: 'Could not save the off setting. Spoofing may resume after restart. Save again.',
+    migrationFailed: 'Settings migration failed. Check storage and reopen FakeTL.',
+    incomplete: 'Incomplete background response. Reopen FakeTL.',
+    checkStatus: 'Check the profile status at the top of the form.',
+
+    state_registered: 'registered',
+    firefoxRegistered: 'Script registered. Reload open pages.',
+    firefoxDisabled: 'Spoofing is off. Reload pages to restore the original Firefox values.',
+    firefoxPermissions: 'Check site and network permissions for FakeTL in Firefox.',
+    firefoxPage: 'Could not change the Firefox script registration.',
+    firefoxRestore: 'Firefox may restore a tab before the profile is ready. Reload the tab if it still shows the original language or time.',
     interfaceLanguage: 'Interface', interfaceLanguageAria: 'Interface language', enabled: 'Data spoofing',
     timeZone: 'Time zone', zoneSearch: 'Find a city or time zone…',
     zoneInfo: 'Now {offset}. Regional offsets depend on the date. UTC is always +0.',
@@ -49,10 +87,10 @@ const messages = {
     languagesPlaceholder: 'For example: en, de-DE', languageHint: 'BCP 47 tags: en-US, ru-RU. Your primary language comes first. Up to 10 languages.',
     save: 'Save', active: 'Saved profile', checking: 'Checking…', applying: 'Applying…',
     saved: 'Settings saved and verified. Reload open pages.',
-    disabled: 'Spoofing is off. Reload pages to restore Chrome’s original values.',
+    disabled: 'Spoofing is off. Reload pages to restore the browser’s original values.',
     unconfirmed: 'Application not confirmed.', reloadNote: 'Reload open pages after changing settings.',
     reload: 'Reload page', noResponse: 'No response from the background worker.', noTab: 'No active tab found.',
-    uiSaved: 'Interface language saved. Website settings are unchanged.', uiSaveFailed: 'Could not save the interface language: {error}',
+    uiSaved: 'Interface language saved. Website settings are unchanged.', uiSaveFailed: 'Could not save the interface language. Try again.',
     settingsTabs: 'Settings sections', profileTab: 'Language & time', sitesTab: 'Websites',
     on: 'Requested: on', off: 'Requested: off', unsaved: 'Unsaved changes. Click Save.',
     draftKept: 'Spoofing is off. Invalid fields are still in the draft. Reload open pages.',
@@ -93,7 +131,7 @@ export function localizedError(error, language) {
   if (!error?.code) return error?.message || String(error);
   const label = Object.hasOwn(messages.en, error.code)
     ? translate(language, error.code)
-    : error.message || error.code;
+    : translate(language, 'unconfirmed');
   const seen = new Set();
   const causes = (error.causes || []).map(cause => {
     if (seen.has(cause.code)) return cause.detail;

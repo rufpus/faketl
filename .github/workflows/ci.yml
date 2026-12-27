@@ -16,11 +16,35 @@ concurrency:
 
 jobs:
   unit:
-    name: Unit and packaging
+    name: Node and Python tests
     uses: ./.github/workflows/check.yml
     with:
       runner: ubuntu-24.04
       suite: unit
+  packages:
+    name: Reproducible packaging and Firefox lint
+    uses: ./.github/workflows/check.yml
+    with:
+      runner: ubuntu-24.04
+      suite: packages
+  windows:
+    name: Windows Chrome 159
+    uses: ./.github/workflows/check.yml
+    with:
+      runner: windows-2022
+      suite: win159
+  esr:
+    name: Linux Firefox 153.0 ESR
+    uses: ./.github/workflows/check.yml
+    with:
+      runner: ubuntu-24.04
+      suite: esr
+  stable:
+    name: Linux Firefox 162.0.2
+    uses: ./.github/workflows/check.yml
+    with:
+      runner: ubuntu-24.04
+      suite: stable
   minimum:
     name: Windows Chrome 145
     uses: ./.github/workflows/check.yml
@@ -35,7 +59,7 @@ jobs:
       suite: linux159
   required:
     name: FakeTL required CI
-    needs: [unit, minimum, linux]
+    needs: [unit, packages, minimum, windows, linux, esr, stable]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -47,7 +71,8 @@ jobs:
           python - <<'PY'
           import json, os, sys
           results = json.loads(os.environ['RESULTS'])
-          expected = {'unit':'unit', 'minimum':'win145', 'linux':'linux159'}
+          expected = {'unit':'unit', 'packages':'packages', 'minimum':'win145',
+                      'windows':'win159', 'linux':'linux159', 'esr':'esr', 'stable':'stable'}
           print(results)
           if (set(results) != set(expected)
               or any(j['result'] != 'success' or j['outputs'].get('completed') != expected[key]

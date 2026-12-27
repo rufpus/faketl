@@ -1,5 +1,10 @@
 import {DEFAULT_SETTINGS, normalizeSettings, normalizeSites, siteApplies} from './settings.js';
 import {translate, localizedError, zoneLabel} from './i18n.js';
+import {createUiApi} from './platform/ui-api.js';
+
+const api = createUiApi();
+const {firefox} = api;
+let temporary = false;
 const $ = id => document.getElementById(id);
 const zones = [...new Set(['UTC', 'Europe/Moscow', 'Europe/Berlin', 'America/New_York', 'Asia/Tokyo', ...Intl.supportedValuesOf('timeZone')])];
 let selectedZone = 'UTC';
@@ -36,34 +41,59 @@ function renderSites() {
   const state = currentSite && activeSettings && !applicationError ? t(siteApplies(activeSettings, currentSite) ? 'siteWillSpoof' : 'siteWillOriginal') : '';
   $('current-site').textContent = currentSite ? t('currentSite', {site: currentSite}) + (state ? '\n' + state : '') : t('noCurrentSite');
 }
-function renderEnabled() { $('enabled-state').textContent = t($('enabled').checked ? 'on' : 'off'); }
+function renderEnabled() {
+  const blocked = applicationError?.code === 'unsupportedSchema';
+  $('enabled').hidden = blocked;
+  $('enabled').disabled = blocked;
+  $('settings-form').inert = blocked;
+  $('enabled-state').textContent = t(blocked ? 'state_unknown' : $('enabled').checked ? 'on' : 'off');
+}
 function renderMessage() {
-  $('message').textContent = !messageState ? '' : messageState.application ? applicationMessage() : messageState.error
+  $('message').textContent = !messageState ? '' : messageState.application ? t('checkStatus') : messageState.error
     ? localizedError(messageState.error, uiLanguage) : t(messageState.key, messageState.values);
   $('message').className = messageState?.kind || '';
 }
 function message(key, kind = '', values) { messageState = {key, kind, values}; renderMessage(); }
-function errorMessage(error) { messageState = {error, kind: 'error'}; renderMessage(); }
+function errorMessage(error) { messageState = {error: {code: error?.code || 'unconfirmed'}, kind: 'error'}; renderMessage(); }
 function applicationMessage() {
-  if (!applied) return localizedError(applicationError, uiLanguage);
-  const {script, network} = applied;
-  const status = t('appliedState', {
-    script: t('state_' + script),
-    network: t((['on', 'off'].includes(network) ? 'network_' : 'state_') + network)
-  });
-  const retry = applicationError.code === 'partialDisable' && script !== 'off';
-  return [status, retry && t('retryCleanup'), localizedError(applicationError, uiLanguage)].filter(Boolean).join(' ');
+  const causes = Array.isArray(applicationError.causes) ? applicationError.causes : [];
+  const codes = new Set([applicationError, ...causes].map(e => e?.code).filter(code => typeof code === 'string'));
+  // An automatic repair with verified cleanup is not a failed OFF write.
+  if (codes.size === 2 && codes.has('partialDisable') && codes.has('damagedProfile') &&
+      applied?.script === 'off' && applied.network === 'off') codes.delete('partialDisable');
+  const parts = [];
+  const disabling = codes.has('partialDisable');
+  if (disabling && codes.delete('storage')) parts.push(t('offWrite'));
+  if (!firefox && codes.has('userScripts')) parts.push(t('nativeScript'));
+  if (applied) {
+    const script = ['on','off','registered','mismatch'].includes(applied.script) ? applied.script : 'unknown';
+    const network = ['on','off','mismatch'].includes(applied.network) ? applied.network : 'unknown';
+    parts.push(t('appliedState', {
+      script: t('state_' + script),
+      network: t((network === 'on' || network === 'off' ? 'network_' : 'state_') + network)
+    }));
+    if (!firefox && disabling && script !== 'off') parts.push(t('retryCleanup'));
+  }
+  // Never echo raw browser exception details or addresses into diagnostics.
+  for (const code of codes) parts.push(localizedError({code}, uiLanguage));
+  if (firefox && !temporary && (codes.has('firefoxPermissions') || codes.has('firefoxPage'))) parts.push(t('installHint'));
+  return parts.join(' ') || t('incomplete');
 }
 function renderActive() {
-  $('active').className = applicationError ? 'error' : '';
+  const heading = applicationError ? 'attention' : !activeSettings ? 'checking' : activeSettings.enabled ? 'profileOn' : 'profileOff';
+  $('profile-title').textContent = t(heading);
+  $('limitations').hidden = !firefox;
+  $('active').className = applicationError ? 'error' : activeSettings?.enabled ? '' : 'inactive';
   if (applicationError) $('active').textContent = applicationMessage();
   else if (!activeSettings) $('active').textContent = t('checking');
-  else if (!activeSettings.enabled) $('active').textContent = t('disabled');
+  else if (!activeSettings.enabled) $('active').textContent = t(firefox ? 'firefoxDisabled' : 'disabled');
   else {
-    const count = activeSettings.sites?.length || 0;
+    const count = activeSettings.sites.length;
     const scope = activeSettings.siteMode === 'include' ? t('scopeInclude', {count}) : count ? t('scopeExclude', {count}) : t('scopeAll');
-    $('active').textContent = `${activeSettings.timeZone} · ${activeSettings.languages.join(' → ')}\n${scope}`;
+    $('active').textContent = activeSettings.timeZone + ' · ' + activeSettings.languages.join(' → ') + '\n' + scope;
+    if (firefox && applied?.script === 'registered') $('active').textContent += '\n' + t('firefoxRegistered');
   }
+  if (temporary) $('active').textContent += '\n' + t('temporary');
 }
 function selectTab(name, focus = false) {
   selectedTab = name;
@@ -98,15 +128,16 @@ function dirty() {
   revision++;
   if (!applicationError) message('unsaved');
 }
+let switching = false;
 for (const flag of flags) flag.addEventListener('click', async () => {
   const next = flag.dataset.uiLanguage;
-  if (next === uiLanguage) return;
-  flags.forEach(button => { button.disabled = true; });
+  if (switching || next === uiLanguage) return;
+  switching = true;
   try {
-    await chrome.storage.local.set({uiLanguage: next}); uiLanguage = next; renderInterface();
+    await api.saveLanguage(next); uiLanguage = next; renderInterface();
     if (!applicationError && messageState?.kind !== 'error' && messageState?.key !== 'unsaved') message('uiSaved', 'success');
-  } catch (e) { message('uiSaveFailed', 'error', {error: localizedError(e, uiLanguage)}); }
-  finally { flags.forEach(button => { button.disabled = false; }); }
+  } catch { message('uiSaveFailed', 'error'); }
+  finally { switching = false; }
 });
 for (const tab of ['profile', 'sites']) $('tab-' + tab).addEventListener('click', () => selectTab(tab));
 document.querySelector('.tabs').addEventListener('keydown', event => {
@@ -119,15 +150,9 @@ $('time-zone').addEventListener('change', () => { selectedZone = $('time-zone').
 $('enabled').addEventListener('change', () => { renderEnabled(); dirty(); });
 $('settings-form').addEventListener('input', event => { if (event.target.id !== 'zone-search') { renderSites(); dirty(); } });
 $('settings-form').addEventListener('change', renderSites);
-async function activeSite() {
-  const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-  if (!tab?.url) return '';
-  const url = new URL(tab.url);
-  return /^https?:$/.test(url.protocol) ? normalizeSites([url.href])[0] : '';
-}
 $('add-site').addEventListener('click', async () => {
   try {
-    currentSite = await activeSite();
+    currentSite = await api.site();
     if (!currentSite) return message('noCurrentSite', 'error');
     $('site-list').value = normalizeSites([...draftSites(), currentSite]).join('\n');
     renderSites(); dirty();
@@ -136,17 +161,28 @@ $('add-site').addEventListener('click', async () => {
 async function request(payload) {
   let result;
   try {
-    result = await chrome.runtime.sendMessage(payload);
-  } catch (e) { result = {error: {code: 'noResponse', detail: e.message}}; }
-  if (result?.settings) activeSettings = result.settings;
+    result = await api.send(payload);
+  } catch { result = null; }
+  let settings;
+  if (result?.settings) {
+    try { settings = normalizeSettings(result.settings); }
+    catch { /* A malformed response must not overwrite the draft. */ }
+  }
+  if (settings) activeSettings = settings;
   applied = result?.applied;
-  applicationError = result?.ok ? null : result?.error || {code: 'noResponse'};
-  renderActive(); renderSites();
+  const ok = result?.ok === true && !!settings;
+  applicationError = ok ? (result.notice === 'damagedProfile' ? {code:result.notice} : null)
+    : result?.error?.code ? result.error : {code:result ? 'incomplete' : 'noResponse'};
+  renderEnabled(); renderActive(); renderSites();
   if (applicationError) {
+    document.querySelector('main').scrollTop = 0;
     messageState = {application: true, kind: 'error'};
     renderMessage();
   }
-  return result;
+  return {ok, settings};
+}
+function finishRequest() {
+  $('save').disabled = applicationError?.code === 'unsupportedSchema';
 }
 $('settings-form').addEventListener('submit', async event => {
   event.preventDefault();
@@ -163,6 +199,7 @@ $('settings-form').addEventListener('submit', async event => {
     settings = {...(activeSettings || DEFAULT_SETTINGS), enabled: false};
     invalidDraft = true;
   }
+  const restoreFocus = document.activeElement === $('save');
   $('save').disabled = true; message('applying');
   try {
     const result = await request({type: 'save', settings});
@@ -170,25 +207,29 @@ $('settings-form').addEventListener('submit', async event => {
     if (revision !== submitted) return message('unsaved');
     if (invalidDraft) return message('draftKept');
     fill(result.settings);
+    document.querySelector('main').scrollTop = 0;
     message('saved', 'success');
   }
-  finally { $('save').disabled = false; }
+  finally {
+    finishRequest();
+    if (restoreFocus && document.activeElement === document.body) $('save').focus();
+  }
 });
 $('reload').addEventListener('click', async () => {
   try {
-    const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-    if (!tab?.id) return message('noTab', 'error');
-    await chrome.tabs.reload(tab.id); window.close();
+    if (!await api.reload()) return message('noTab', 'error');
+    window.close();
   } catch (e) { errorMessage(e); }
 });
 fill(DEFAULT_SETTINGS); selectTab('profile');
 flags.forEach(button => { button.disabled = true; });
-try { const stored = await chrome.storage.local.get('uiLanguage'); uiLanguage = stored.uiLanguage === 'en' ? 'en' : 'ru'; }
+temporary = await api.temporary();
+try { uiLanguage = await api.language() === 'en' ? 'en' : 'ru'; }
 catch (e) { errorMessage(e); }
 renderInterface(); flags.forEach(button => { button.disabled = false; });
 try {
   const status = await request({type: 'status'});
   if (status?.settings && revision === 0) fill(status.settings);
 }
-finally { $('save').disabled = false; }
-try { currentSite = await activeSite(); renderSites(); } catch { /* Manual site entry remains available. */ }
+finally { finishRequest(); }
+try { currentSite = await api.site(); renderSites(); } catch { /* Manual site entry remains available. */ }

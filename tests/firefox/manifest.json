@@ -1,0 +1,12 @@
+{
+  "manifest_version": 2,
+  "name": "FakeTL local experiment",
+  "version": "2.0.0.0",
+  "browser_specific_settings": {"gecko": {
+    "id": "faketl-poc@example.invalid",
+    "strict_min_version": "153.0",
+    "data_collection_permissions": {"required": ["none"]}
+  }},
+  "permissions": ["storage", "webRequest", "webRequestBlocking", "http://localhost/*", "http://127.0.0.1/*", "http://127.0.0.2/*"],
+  "background": {"persistent": true, "page": "background.html"}
+}

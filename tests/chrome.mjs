@@ -191,7 +191,7 @@ try {
   await popup.locator('#enabled').uncheck();
   await popup.locator('#save').click();
   await popup.locator('#save:enabled').waitFor();
-  const message = await popup.locator('#message.error').innerText();
+  const message = await popup.locator('#active.error').innerText();
   assert.match(message,/Сеть: выключена/);
   assert.match(message,/сначала откройте FakeTL/);
   const state = await request();
@@ -270,12 +270,13 @@ async function checkLegacy() {
     const stale = await verified({enabled:true,timeZone:'Asia/Tokyo',languages:['ja-JP','ja'],siteMode:'exclude',sites:[]});
     const old = {enabled,timeZone:'America/New_York',languages:['fr-fr','fr']};
     await popup.evaluate(async ({old,stale}) => {
+      await chrome.storage.local.remove('schemaVersion');
       await chrome.storage.local.set({settings:old,pending:stale,applyError:'legacy'});
       const [script]=await chrome.userScripts.getScripts();
       await chrome.userScripts.update([{id:script.id,excludeMatches:['https://example.org/*']}]);
     },{old,stale});
     const inspect = () => popup.evaluate(async () => ({
-      saved:await chrome.storage.local.get(['settings','pending','applyError','deferred']),
+      saved:await chrome.storage.local.get(['settings','pending','applyError','deferred','schemaVersion']),
       scripts:await chrome.userScripts.getScripts(),
       gates:await chrome.scripting.getRegisteredContentScripts(),
       rules:await chrome.declarativeNetRequest.getDynamicRules()
@@ -288,7 +289,7 @@ async function checkLegacy() {
     await stopWorker();
     assert.deepEqual(await verified(),expected);
     const once = await inspect();
-    assert.deepEqual(once.saved,{settings:expected,pending:null,applyError:null,deferred:false});
+    assert.deepEqual(once.saved,{schemaVersion:2,settings:expected,pending:null,applyError:null,deferred:false});
     for (const list of [once.scripts,once.gates,once.rules]) assert.equal(list.length,Number(enabled));
     if(enabled) assert.equal(once.scripts[0].excludeMatches?.length || 0,0);
     await navigate(enabled ? expected : 'original');

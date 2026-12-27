@@ -1,15 +1,17 @@
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {DEFAULT_SETTINGS, makeScript} from '../settings.js';
+import {DEFAULT_SETTINGS} from '../settings.js';
+import {profileSource} from '../core/profile-source.js';
 
 const source = readFileSync(new URL('../main.js', import.meta.url), 'utf8');
 
 // Keep the reference realm separate: FakeTL modifies Date.prototype in place.
-export function realm(profile, location = {}, script = source, count = false) {
+export function realm(profile, location = {}, script = source, count = false, child = false) {
   const context = vm.createContext({
     location: {protocol: 'https:', hostname: 'example.com', ancestorOrigins: [], ...location}, URL
   });
   vm.runInContext(`
+    globalThis.top = ${child ? '{}' : 'globalThis'};
     class Navigator {
       get language() { return 'original'; }
       get languages() { return ['original']; }
@@ -28,8 +30,11 @@ export function realm(profile, location = {}, script = source, count = false) {
     }});
   `, context);
   if (profile) {
-    vm.runInContext(readFileSync(new URL('../permit.js', import.meta.url), 'utf8'), context);
-    vm.runInContext(makeScript({...DEFAULT_SETTINGS, ...profile}, script).js[0].code, context);
+    // Historical sources used by benchmark.mjs still require the gate.
+    if (script.includes('faketl/permit/v1')) {
+      vm.runInContext(readFileSync(new URL('../permit.js', import.meta.url), 'utf8'), context);
+    }
+    vm.runInContext(profileSource({...DEFAULT_SETTINGS, ...profile}, script), context);
   }
   return code => vm.runInContext(code, context);
 }

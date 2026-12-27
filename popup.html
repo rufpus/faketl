@@ -14,7 +14,15 @@
     <button type="button" id="tab-profile" role="tab" aria-selected="true" aria-controls="panel-profile" data-i18n="profileTab">Язык и время</button>
     <button type="button" id="tab-sites" role="tab" aria-selected="false" aria-controls="panel-sites" data-i18n="sitesTab">Сайты</button>
   </nav>
-  <main>
+  <main tabindex="0">
+    <section class="active-card" data-i18n-aria="active" aria-label="Сохранённый профиль"><div class="active-heading"><span class="status-dot" aria-hidden="true"></span><strong id="profile-title" data-i18n="active">Сохранённый профиль</strong></div><pre id="active">Проверка…</pre>
+      <details id="limitations" hidden>
+        <summary data-i18n="limits"></summary>
+        <p data-i18n="firefoxRestore"></p>
+        <p data-i18n="firefoxFrame"></p>
+      </details>
+    </section>
+
     <form id="settings-form" novalidate>
       <div id="panel-profile" role="tabpanel" aria-labelledby="tab-profile">
         <section class="card">
@@ -46,7 +54,6 @@
         </section>
       </div>
     </form>
-    <section class="active-card" data-i18n-aria="active" aria-label="Сохранённый профиль"><div class="active-heading"><span class="status-dot" aria-hidden="true"></span><strong data-i18n="active">Сохранённый профиль</strong></div><pre id="active">Проверка…</pre></section>
   </main>
   <footer>
     <p id="message" role="status" aria-live="polite"></p>
