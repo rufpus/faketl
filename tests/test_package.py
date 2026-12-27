@@ -42,6 +42,14 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(target.read_bytes(), b"corrupt")
                 target.write_bytes(original)
 
+    def test_chromium_zip_contains_root_license(self):
+        package.build(None, self.out, target="chromium")
+        source = Path(__file__).resolve().parents[1] / "LICENSE"
+        expected = source.read_bytes().replace(b"\r\n", b"\n")
+        with ZipFile(self.out / "FakeTL-2.0.0-chromium.zip") as bundle:
+            self.assertEqual(bundle.namelist().count("LICENSE"), 1)
+            self.assertEqual(bundle.read("LICENSE"), expected)
+
     def test_pinned_snapshot_reads_blobs_without_checkout(self):
         # A real Git tree suffices for the blob test. No commit or identity needed.
         repo = self.out / "repo"
@@ -75,14 +83,14 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(bundle.read("popup.js"), self.raw["popup.js"])
 
     def test_exact_inventory_and_module_graph(self):
-        for target, count in [("chromium", 24), ("firefox", 23)]:
+        for target, count in [("chromium", 25), ("firefox", 23)]:
             files = package.contents(self.raw, target)
             ff = target == "firefox"
             self.assertEqual(len(files), count)
             self.assertEqual(files["manifest.json"], self.raw[("platform/firefox/" if ff else "") + "manifest.json"])
             self.assertEqual({p for p in files if not p.endswith(".js")}, {
                 "manifest.json", "popup.html", "popup.css", "icons/gb.svg", "icons/ru.svg",
-                *package.ICONS.values(), *(["platform/firefox/background.html"] if ff else [])})
+                *package.ICONS.values(), "platform/firefox/background.html" if ff else "LICENSE"})
             pending = ["platform/firefox/background.js" if ff else "background.js", "popup.js"]
             visited = set()
             while pending:

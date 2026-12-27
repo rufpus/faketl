@@ -19,9 +19,10 @@ COMMON = [
     "icons/gb.svg", "icons/ru.svg", *ICONS.values(),
 ]
 TARGETS = {
-    "chromium": ("zip", ["manifest.json", "background.js", "permit.js",
+    "chromium": ("zip", ["LICENSE", "manifest.json", "background.js", "permit.js",
                          "platform/chromium/adapter.js", "platform/chromium/page.js",
                          "platform/chromium/network.js", "platform/chromium/records.js"]),
+    # Keep the submitted Firefox 2.0.0 XPI byte-identical. Add LICENSE in 2.0.1.
     "firefox": ("xpi", ["platform/firefox/" + name for name in
                         ("manifest.json", "background.html", "background.js", "adapter.js", "network.js", "page.js")]),
 }

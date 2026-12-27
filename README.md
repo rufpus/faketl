@@ -47,6 +47,10 @@ FakeTL задаёт язык и часовой пояс для обычных в
 
 Явно заданные локали и зоны имеют приоритет. UTC-методы и временные метки сохраняются. Подмена не распространяется на JavaScript рабочих потоков, включая Service Worker, `Temporal`, системные элементы ввода дат и защищённые страницы браузера. Доступ к изолированным фреймам ограничен. Ответ из кеша может не обращаться к сети.
 
+### Лицензия
+
+FakeTL распространяется по лицензии **MIT + No Capture License (MITNC-1.1)**. Полный текст приведён в [LICENSE](LICENSE).
+
 ## English
 
 FakeTL sets the language and time zone that regular websites see. A profile affects `navigator.language`, `navigator.languages`, local `Date` operations, supported `Intl` defaults and the `Accept-Language` header. Your browser interface, system clock, IP address and location stay unchanged.
@@ -89,6 +93,10 @@ Tested on Chrome for Testing 145 and 159, Firefox 153.0 ESR and 162.0.2 Stable. 
 The profile, site list and popup language stay in local storage. FakeTL keeps no browsing URL log, loads no remote code and sends no telemetry. The current tab address is used to identify the domain. Websites receive the selected values and may detect the overrides. FakeTL does not guarantee anonymity.
 
 Explicit locales and time zones take priority. Timestamps and UTC methods are preserved. Worker JavaScript including Service Workers, `Temporal`, native date inputs and protected browser pages are outside scope. Isolated frames may be inaccessible. Cached responses may bypass the network.
+
+### License
+
+FakeTL is licensed under the **MIT + No Capture License (MITNC-1.1)**. See [LICENSE](LICENSE) for the full terms.
 
 ## Build
 

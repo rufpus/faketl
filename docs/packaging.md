@@ -26,7 +26,7 @@ python tools/package.py HEAD --target all --out dist/pinned --verify
 
 | Цель / Target | Пакет / Package | Файлов / Files |
 | --- | --- | ---: |
-| chromium | FakeTL-2.0.0-chromium.zip | 24 |
+| chromium | FakeTL-2.0.0-chromium.zip | 25 |
 | firefox | FakeTL-2.0.0-firefox.xpi | 23 |
 
 Рядом с каждым архивом создаются `.sha256` и `.commit`. Последний содержит `worktree` либо SHA исходного коммита. Список файлов задан в [tools/package.py](../tools/package.py). Манифест Firefox попадает в корень XPI. Фиксированы порядок, временные метки, права, LF для текста и хранение без сжатия. Проверяются манифесты, список путей, содержимое, байты повторной сборки и оба сопроводительных файла. Хеши [кандидата](stage-10.md) относятся к неподписанным архивам. Подписанный XPI будет иметь другой хеш.
